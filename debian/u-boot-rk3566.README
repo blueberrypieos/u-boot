@@ -1,0 +1,87 @@
+u-boot-rk3566
+=============
+
+/usr/lib/u-boot/anbernic-rgxx3-rk3566/u-boot-rockchip.bin is U-Boot for the
+RK3566 handhelds, with BL31 and the DDR init firmware. The boot ROM reads it
+from sector 64 of the SD card. Its FIT starts at sector 16384, and it ends
+before sector 24576.
+
+The GPT
+-------
+
+A card made for the RG353V holds a GPT besides its MBR: a header in sector 1,
+128 entries in sectors 2 to 33, and their backup in the card's last 33
+sectors. It lists one partition, uboot, at sectors 16384 to 24575. The loader
+on the RG353V's eMMC, which starts Android, loads U-Boot from a card only
+through that partition. The MBR has no 0xEE entry, so PIE, U-Boot and Linux
+read only the MBR.
+
+Don't let a partitioning tool repair this GPT. gdisk and sgdisk report it as
+invalid and offer to fix it, and a fixed GPT hides the MBR's partitions.
+
+Upgrades
+--------
+
+When the package is installed or upgraded, its postinst runs
+pie-update-loader. pie-update-loader writes u-boot-rockchip.bin to sector 64
+of the card the root is on. It finds the card from the root pool, as
+/usr/libexec/pie-boot-partition does.
+
+At every boot, /etc/rc runs pie-update-loader -q too. When the card already
+holds the installed loader, it reads the card's copy, writes nothing and
+prints nothing.
+
+It writes nothing:
+
+- on other boards, such as a Raspberry Pi;
+- when the root is on no disk slice;
+- when the card already holds the same bytes;
+- when the card has no MBR, has an 0xEE entry in its MBR, holds a GPT other
+  than PIE's in sectors 1 to 33, has a partition that starts before sector
+  32768, or holds no Rockchip loader at sector 64.
+
+It never writes the GPT, and never writes past sector 24575.
+
+Sectors 7168 to 7679 lie in the loader's padding, and hold 0xff in the file.
+Rockchip's vendor storage lives there: four parts of 64 KiB, which a vendor
+U-Boot that runs from the card may write. pie-update-loader neither compares
+nor writes those sectors, so vendor storage that a vendor U-Boot left there
+stays.
+
+It writes the image in one pass, flushes the card, reads the image back and
+compares it. From the write on, it ignores the hangup, interrupt, broken
+pipe, quit, terminate and stop signals. A Ctrl-C cannot cut a write short, and
+a closed output cannot change its exit status. If the write, the flush or the
+read-back fails, or the bytes differ, it exits 1. The upgrade then fails. At
+boot, the boot goes on.
+
+It logs each failure, and each write, to /var/log/system.log as
+pie-update-loader. After a boot, look there: the screen shows no text while
+the system starts, unless it boots with -v.
+
+To do the same by hand, run pie-update-loader as root.
+
+On a sealed root, apt installs upgrades into the stage, and the postinst does
+not write the loader. The first boot into the upgraded root writes it, through
+/etc/rc. /etc/rc is a configuration file: a system whose /etc/rc was changed
+keeps its own on upgrades, and misses this write until its /etc/rc runs
+pie-update-loader -q too.
+
+An interrupted write
+--------------------
+
+If the write is interrupted, by a power cut or a reset, the loader on the card
+is broken. The card no longer boots, and the boot ROM falls back to the eMMC.
+
+The loader in the card's first 16 MiB must then be rewritten from another
+computer. Sectors 0 to 33 hold the partition tables and must be kept. Write
+the loader from sector 64:
+
+    dd if=u-boot-rockchip.bin of=/dev/sdX bs=512 seek=64 conv=fsync
+
+/dev/sdX is the whole card. u-boot-rockchip.bin is in this package's .deb,
+in usr/lib/u-boot/anbernic-rgxx3-rk3566.
+
+Don't write the first 16 MiB of the image the card was made from. The first
+boot grows the root pool's partition to the end of the card, and the image's
+partition table would put back the smaller partition under the pool.

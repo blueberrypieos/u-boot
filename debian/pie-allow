@@ -1,0 +1,1 @@
+foreign-arch arch/(m68k|mips|powerpc|riscv)/(.*/)?Kconfig(\.[a-z0-9]+)? Kconfig reads every architecture's Kconfig files; the arm build uses none of their options.

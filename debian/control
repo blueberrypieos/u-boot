@@ -1,0 +1,31 @@
+Source: u-boot
+Section: admin
+Priority: optional
+Maintainer: Maxwell <maxwell@blueberrypieos.com>
+Build-Depends: pietoolchain-host (>= 0.3.0), pietoolchain-sdk (>= 0.2.0), gcc-aarch64-linux-gnu,
+ binutils-aarch64-linux-gnu:native, bison, flex, libssl-dev:native, python3:native,
+ python3-dev:native, python3-pyelftools, python3-setuptools, swig, tf-a-rk3568 (= 2.15.0+ds1-1),
+ rk3566-firmware (= 1.26+git20260626.3e288fe+ds1-1)
+Standards-Version: 4.7.3
+Homepage: https://www.u-boot.org/
+Vcs-Git: https://github.com/blueberrypieos/u-boot.git -b blueberry-pie-os/latest
+Vcs-Browser: https://github.com/blueberrypieos/u-boot
+Rules-Requires-Root: no
+
+Package: u-boot-rk3566
+Architecture: darwin-arm64
+Depends: base-files (>= 5), libsystem
+Built-Using: trusted-firmware-a (= 2.15.0+ds1-1), rk3566-firmware (= 1.26+git20260626.3e288fe+ds1-1)
+Description: U-Boot for the Anbernic RG353V and other RK3566 handhelds
+ U-Boot's anbernic-rgxx3-rk3566 build, with Trusted Firmware-A's BL31 and
+ Rockchip's DDR init firmware, as one image for sector 64 of the SD card:
+ /usr/lib/u-boot/anbernic-rgxx3-rk3566/u-boot-rockchip.bin. The Rockchip
+ firmware in it is non-free.
+ .
+ boot.scr, in /usr/lib/blueberry-pie-os/boot, starts pieboot.bin with the
+ first line of cmdline.txt as the command line.
+ blueberry-pie-os-update-boot copies it to the FAT boot partition.
+ .
+ On those boards, pie-update-loader writes the image to sector 64 of the card
+ the root is on, when the package is installed or upgraded. On a sealed root,
+ the first boot into the upgraded root writes it.

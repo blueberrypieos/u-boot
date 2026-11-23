@@ -1,0 +1,17 @@
+u-boot (2026.10+ds1-1) blueberry-pie-os; urgency=medium
+
+  * U-Boot 2026.10 for the Anbernic RG353V, built from the unmodified
+    anbernic-rgxx3-rk3566 configuration with Trusted Firmware-A's BL31 and
+    Rockchip's RK3566 DDR init firmware.
+  * boot.scr starts pieboot.bin from the boot partition, with the first
+    line of cmdline.txt as the command line.
+  * U-Boot shows pieboot's pie as its logo.
+  * U-Boot skips the empty entry of the RGxx3 model table. Its read of
+    address 0 reset the RG353V at every boot under Trusted Firmware-A.
+  * pie-update-loader writes the image to the card when the package is
+    installed or upgraded. On a sealed root, the first boot into the
+    upgraded root writes it. It never writes past sector 24575, and writes
+    nothing on a card with a GPT other than PIE's.
+  * The source package keeps only the files the build reads.
+
+ -- Maxwell <maxwell@blueberrypieos.com>  Wed, 18 Nov 2026 20:00:00 +0000

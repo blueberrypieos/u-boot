@@ -1,0 +1,31 @@
+Description: Skip the empty entry of the RGxx3 model table
+ rk_board_late_init() compares the device tree's model with each entry of
+ rg3xx_model_details[]. The table is indexed from RG353M = 1, so entry 0
+ has no board name, and strcmp() read address 0. TF-A 2.15 and later
+ makes the first MiB of DDR secure, so on the RG353V that read raised a
+ synchronous abort, and U-Boot reset before it ran boot.scr, at every
+ boot. Skip entries with no board name.
+Author: The Blueberry Pie OS Authors
+Forwarded: no
+Last-Update: 2026-11-21
+
+--- a/board/anbernic/rgxx3_rk3566/rgxx3-rk3566.c
++++ b/board/anbernic/rgxx3_rk3566/rgxx3-rk3566.c
+@@ -1,6 +1,8 @@
+ // SPDX-License-Identifier: GPL-2.0+
+ /*
+  * Copyright (c) 2023 Chris Morgan <macromorgan@hotmail.com>
++ *
++ * Modified 2026-11-21: skip table entries with no board name (GPL-2.0 section 2(a)).
+  */
+ 
+ #include <abuf.h>
+@@ -504,6 +506,8 @@
+ 	model = fdt_getprop(gd->fdt_blob, 0, "model", NULL);
+ 
+ 	for (int i = 0; i < ARRAY_SIZE(rg3xx_model_details); i++) {
++		if (!rg3xx_model_details[i].board_name)
++			continue;
+ 		if (strcmp(rg3xx_model_details[i].board_name, model) == 0) {
+ 			gd->board_type = i;
+ 			if (!rg3xx_model_details[i].uart_con)

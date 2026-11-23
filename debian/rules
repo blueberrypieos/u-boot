@@ -1,0 +1,50 @@
+#!/usr/bin/make -f
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The Blueberry Pie OS Authors
+
+include /usr/share/pietoolchain/rules.mk
+
+HOST_PATH := /usr/sbin:/usr/bin:/sbin:/bin
+BOOT := usr/lib/blueberry-pie-os/boot
+BOARD := anbernic-rgxx3-rk3566
+UB := $(OBJ)/u-boot
+BL31 := $(PIE_CROSS_ROOT)/usr/lib/trusted-firmware-a/rk3568/bl31.elf
+TPL := $(PIE_CROSS_ROOT)/usr/lib/rk3566-firmware/rk3566_ddr_1056MHz_v1.26.bin
+DOCS := tf-a-rk3568 rk3566-firmware
+UBMAKE := PATH=$(HOST_PATH) PYTHONDONTWRITEBYTECODE=1 $(MAKE) -C $(SRCROOT) O=$(UB) \
+	CROSS_COMPILE=aarch64-linux-gnu- HOSTCC=gcc BL31=$(BL31) ROCKCHIP_TPL=$(TPL)
+
+$(UB)/.config:
+	$(UBMAKE) $(BOARD)_defconfig
+
+$(UB)/drivers/video/u_boot_logo.bmp: debian/pie.png debian/mklogo.py
+	mkdir -p $(dir $@)
+	PATH=$(HOST_PATH) python3 -I debian/mklogo.py debian/pie.png $@
+
+$(UB)/u-boot-rockchip.bin: $(UB)/.config $(UB)/drivers/video/u_boot_logo.bmp
+	test -f $(BL31)
+	test -f $(TPL)
+	$(UBMAKE)
+
+$(OBJ)/pie-update-loader.o: debian/pie-update-loader.c
+	@mkdir -p $(OBJ)
+	$(CC) $(BASE_CFLAGS) -c $< -o $@
+
+$(OBJ)/pie-update-loader: $(OBJ)/pie-update-loader.o
+	$(CC) $(BASE_LDFLAGS) $< -o $@
+
+$(OBJ)/boot.scr: debian/boot.cmd $(UB)/u-boot-rockchip.bin
+	$(UB)/tools/mkimage -A arm64 -T script -C none -d debian/boot.cmd $@
+
+install: $(UB)/u-boot-rockchip.bin $(OBJ)/boot.scr $(OBJ)/pie-update-loader
+	install -D -m 644 $(UB)/u-boot-rockchip.bin $(ROOT)/usr/lib/u-boot/$(BOARD)/u-boot-rockchip.bin
+	install -D -m 644 $(OBJ)/boot.scr $(ROOT)/$(BOOT)/boot.scr
+	install -D -m 755 $(OBJ)/pie-update-loader $(ROOT)/usr/sbin/pie-update-loader
+	install -D -m 644 debian/u-boot-rk3566.README $(ROOT)/usr/share/doc/u-boot-rk3566/README
+	set -e; for p in $(DOCS); do \
+		install -D -m 644 $(PIE_CROSS_ROOT)/usr/share/doc/$$p/copyright \
+			$(ROOT)/usr/share/doc/u-boot-rk3566/copyright.$$p; \
+	done
+	install -D -m 755 debian/u-boot-rk3566.postinst $(ROOT)/DEBIAN/postinst
+
+.PHONY: install
