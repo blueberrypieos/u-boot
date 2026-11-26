@@ -1,3 +1,10 @@
+u-boot (2026.10+ds1-2) blueberry-pie-os; urgency=medium
+
+  * boot.scr applies the RG353V's panel data overlay from the boot partition
+    when it is there.
+
+ -- Maxwell <maxwell@blueberrypieos.com>  Thu, 26 Nov 2026 11:43:38 +0000
+
 u-boot (2026.10+ds1-1) blueberry-pie-os; urgency=medium
 
   * U-Boot 2026.10 for the Anbernic RG353V, built from the unmodified

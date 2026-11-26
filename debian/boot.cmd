@@ -4,14 +4,18 @@
 # usage: mkimage -A arm64 -T script -C none -d boot.cmd boot.scr
 #
 # U-Boot runs boot.scr from the boot partition. It boots pieboot.bin with
-# the device tree ${fdtfile} and xnu.bundle, from the same directory. The
-# first line of cmdline.txt is the command line. U-Boot reads a backslash
-# in it as an escape. cmdline.txt must be shorter than 1024 bytes: if it
-# is not, boot.scr does not boot, and U-Boot tries the next boot device.
+# the device tree ${fdtfile} and xnu.bundle, from the same directory. It
+# applies the RG353V's panel data overlay when the file is there. It keeps
+# a tree copy at 0x12080000. Trees above 0x70000 bytes skip the overlay.
+# A failed apply restores the copy. The first line of cmdline.txt is the
+# command line. U-Boot reads a backslash in it as an escape. cmdline.txt
+# must be shorter than 1024 bytes: if it is not, boot.scr does not boot,
+# and U-Boot tries the next boot device.
 setenv bootargs
 setenv fdt_high 0xffffffffffffffff
 setenv initrd_high 0xffffffffffffffff
-setenv pie_boot 'load ${devtype} ${devnum}:${distro_bootpart} 0x02000000 ${prefix}pieboot.bin && load ${devtype} ${devnum}:${distro_bootpart} ${fdt_addr_r} ${prefix}${fdtfile} && load ${devtype} ${devnum}:${distro_bootpart} ${ramdisk_addr_r} ${prefix}xnu.bundle && booti 0x02000000 ${ramdisk_addr_r}:${filesize} ${fdt_addr_r}'
+setenv pie_panels 'if test "${fdtfile}" = "rockchip/rk3566-anbernic-rg353v.dtb" && itest 0x${filesize} -le 0x70000; then setenv pie_fdt_size ${filesize}; if load ${devtype} ${devnum}:${distro_bootpart} ${fdtoverlay_addr_r} ${prefix}rockchip/rk3566-anbernic-rg353v-panels.dtbo && cp.b ${fdt_addr_r} 0x12080000 0x${pie_fdt_size}; then fdt addr ${fdt_addr_r} && fdt resize 0x2000 && fdt apply ${fdtoverlay_addr_r} || cp.b 0x12080000 ${fdt_addr_r} 0x${pie_fdt_size}; else true; fi; else true; fi'
+setenv pie_boot 'load ${devtype} ${devnum}:${distro_bootpart} 0x02000000 ${prefix}pieboot.bin && load ${devtype} ${devnum}:${distro_bootpart} ${fdt_addr_r} ${prefix}${fdtfile} && run pie_panels && load ${devtype} ${devnum}:${distro_bootpart} ${ramdisk_addr_r} ${prefix}xnu.bundle && booti 0x02000000 ${ramdisk_addr_r}:${filesize} ${fdt_addr_r}'
 mw.b 0x00e00000 0 0x1000
 mw.b 0x00e00037 0x62
 mw.b 0x00e00038 0x6f
