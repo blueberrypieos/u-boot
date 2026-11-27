@@ -1,3 +1,9 @@
+u-boot (2026.10+ds1-3) blueberry-pie-os; urgency=medium
+
+  * Built with rk3566-firmware 1.26+git20260626.3e288fe.1+ds1-1.
+
+ -- Maxwell <maxwell@blueberrypieos.com>  Fri, 27 Nov 2026 13:23:34 +0000
+
 u-boot (2026.10+ds1-2) blueberry-pie-os; urgency=medium
 
   * boot.scr applies the RG353V's panel data overlay from the boot partition

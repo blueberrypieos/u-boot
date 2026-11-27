@@ -4,7 +4,7 @@ Source: https://source.denx.de/u-boot/u-boot
  tag v2026.10 (commit 5508406582f6f7120dce0c4b3059819a41788db2)
 Disclaimer: u-boot-rockchip.bin includes BL31 from tf-a-rk3568 2.15.0+ds1-1 and
  Rockchip's DDR init firmware 1.26 from rk3566-firmware
- 1.26+git20260626.3e288fe+ds1-1. The DDR init firmware is non-free. The two
+ 1.26+git20260626.3e288fe.1+ds1-1. The DDR init firmware is non-free. The two
  packages' copyright files are installed beside this one, as
  copyright.tf-a-rk3568 and copyright.rk3566-firmware.
 Files-Excluded: *
