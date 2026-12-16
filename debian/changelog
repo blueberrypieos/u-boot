@@ -1,3 +1,11 @@
+u-boot (2026.10+ds1-4) blueberry-pie-os; urgency=medium
+
+  * The RG353V boots with the charger in after a global or watchdog reset.
+    It still powers off on plug-in after a thermal reset or if the reset
+    status is unavailable.
+
+ -- Maxwell <maxwell@blueberrypieos.com>  Wed, 16 Dec 2026 06:26:10 +0000
+
 u-boot (2026.10+ds1-3) blueberry-pie-os; urgency=medium
 
   * Built with rk3566-firmware 1.26+git20260626.3e288fe.1+ds1-1.

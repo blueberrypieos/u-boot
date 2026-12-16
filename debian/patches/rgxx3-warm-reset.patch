@@ -1,0 +1,60 @@
+Description: Check the RGxx3 reset cause before powering off on plug-in
+ The RK817 can still report the original plug-in after a SoC reset.
+ Read the RK3568 CRU reset status at PMIC probe. Only global and
+ watchdog resets skip the plug-in check. TSADC thermal flags take
+ priority over both. Keep the RK817 plug-in shutdown at power-on,
+ after a thermal reset or when the CRU lookup fails.
+Author: The Blueberry Pie OS Authors
+Forwarded: no
+Last-Update: 2026-12-16
+
+--- a/drivers/power/pmic/rk8xx.c
++++ b/drivers/power/pmic/rk8xx.c
+@@ -2,6 +2,9 @@
+ /*
+  * Copyright (C) 2015 Google, Inc
+  * Written by Simon Glass <sjg@chromium.org>
++ *
++ * Modified 2026-12-15: check the RGxx3 reset cause before power-off (GPL-2.0 section 2(a)).
++ * Modified 2026-12-16: keep plug-in shutdown for thermal and unknown resets (GPL-2.0 section 2(a)).
+  */
+ 
+ #include <dm.h>
+@@ -15,6 +18,13 @@
+ #include <spi.h>
+ #include <sysreset.h>
+ 
++#ifdef CONFIG_TARGET_ANBERNIC_RGXX3_RK3566
++#include <asm/arch-rockchip/clock.h>
++#include <asm/arch-rockchip/cru_rk3568.h>
++#include <asm/io.h>
++#include <linux/err.h>
++#endif
++
+ static int rk8xx_sysreset_request(struct udevice *dev, enum sysreset_t type)
+ {
+ 	struct rk8xx_priv *priv = dev_get_priv(dev->parent);
+@@ -66,6 +76,23 @@
+ {
+ 	struct rk8xx_priv *priv = dev_get_priv(dev);
+ 
++#ifdef CONFIG_TARGET_ANBERNIC_RGXX3_RK3566
++	if (priv->variant == RK817_ID) {
++		const unsigned int global = GENMASK(1, 0);
++		const unsigned int tsadc = GENMASK(3, 2);
++		const unsigned int watchdog = GENMASK(5, 4);
++		struct rk3568_cru *cru = rockchip_get_cru();
++		unsigned int status = 0;
++
++		if (!IS_ERR_OR_NULL(cru))
++			status = readl(&cru->glb_rst_st);
++		if (!(status & tsadc) && (status & (global | watchdog))) {
++			printf("rk8xx: warm reset, plug-in check skipped\n");
++			return;
++		}
++	}
++#endif
++
+ 	switch (priv->variant) {
+ 	case RK805_ID:
+ 	case RK816_ID:
