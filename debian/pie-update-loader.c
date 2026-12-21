@@ -20,11 +20,15 @@
  * or the bytes differ. From the write on, it ignores the hangup, interrupt,
  * broken pipe, quit, terminate and stop signals. It logs each failure, and
  * each write, to the system log too. With -q it prints nothing when it writes
- * nothing and nothing fails.
+ * nothing and nothing fails. On a ZFS root it holds /var/run/pie-zfsroot.lock,
+ * the lock of pie-boot and softreboot, until it exits. It exits 1 and writes
+ * nothing while another command holds that lock, or while the pool records
+ * a protected trial: pie-boot cancel ends one.
  */
 #include <sys/types.h>
 #include <sys/disk.h>
 #include <sys/ioctl.h>
+#include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
 #include <errno.h>
@@ -40,6 +44,7 @@
 
 #define LOADER "/usr/lib/u-boot/anbernic-rgxx3-rk3566/u-boot-rockchip.bin"
 #define PARTITION "/usr/libexec/pie-boot-partition"
+#define CONTROLLER_LOCK "/var/run/pie-zfsroot.lock"
 #define README "/usr/share/doc/u-boot-rk3566/README"
 #define SECTOR 512
 #define START (64 * SECTOR)
@@ -96,6 +101,7 @@ note(int level, const char *fmt, ...)
 }
 
 static int quiet;
+static int controller_lock = -1;
 
 static void
 skip(const char *fmt, ...)
@@ -119,6 +125,72 @@ die(const char *fmt, ...)
 	say(stderr, LOG_ERR, fmt, ap);
 	va_end(ap);
 	exit(1);
+}
+
+static void
+persistent_root(void)
+{
+	char args[4096], *save = NULL, *word, pool[256], command[512], line[1024];
+	struct statfs fs;
+	size_t size = sizeof(args), length;
+	FILE *pipe;
+	const char *staged = getenv("DPKG_ROOT");
+
+	if (staged != NULL && staged[0] != '\0')
+		skip("a package root is staged; nothing written");
+	if (sysctlbyname("kern.bootargs", args, &size, NULL, 0) != 0 || size == 0 || size > sizeof(args))
+		skip("cannot confirm the boot mode; nothing written");
+	args[size - 1] = '\0';
+	for (word = strtok_r(args, " \t\r\n", &save); word != NULL; word = strtok_r(NULL, " \t\r\n", &save))
+		if (strcmp(word, "pie_trial=1") == 0)
+			skip("a protected trial is running; nothing written");
+	if (statfs("/", &fs) != 0)
+		skip("cannot identify the root; nothing written");
+	if (strcmp(fs.f_fstypename, "zfs") != 0)
+		return;
+	length = strcspn(fs.f_mntfromname, "/");
+	if (length == 0 || length >= sizeof(pool) || fs.f_mntfromname[length] != '/')
+		skip("cannot identify the root pool; nothing written");
+	memcpy(pool, fs.f_mntfromname, length);
+	pool[length] = '\0';
+	for (size_t i = 0; i != length; ++i)
+		if (!((pool[i] >= 'A' && pool[i] <= 'Z') || (pool[i] >= 'a' && pool[i] <= 'z') ||
+		    (pool[i] >= '0' && pool[i] <= '9') || strchr("_.:-", pool[i]) != NULL))
+			skip("the root pool name is not supported; nothing written");
+	if (setenv("PATH", "/usr/sbin:/usr/bin:/sbin:/bin", 1) != 0)
+		die("cannot set the command path");
+	controller_lock = open(CONTROLLER_LOCK, O_RDONLY | O_CREAT | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0644);
+	if (controller_lock < 0 && (errno == EWOULDBLOCK || errno == EAGAIN))
+		die("another root or trial command holds %s; nothing written", CONTROLLER_LOCK);
+	if (controller_lock < 0)
+		die("cannot lock %s: %s; nothing written", CONTROLLER_LOCK, strerror(errno));
+	snprintf(command, sizeof(command),
+	    "zpool get -H -o property,value bootfs,pie:trialroot,pie:trialrecoverysnapshot %s", pool);
+	pipe = popen(command, "r");
+	if (pipe == NULL)
+		skip("cannot query persistent bootfs; nothing written");
+	int bootfs = 0, trial = 0, lines = 0, bad = 0;
+	while (fgets(line, sizeof(line), pipe) != NULL) {
+		line[strcspn(line, "\r\n")] = '\0';
+		char *value = strchr(line, '\t');
+		lines++;
+		if (value == NULL) {
+			bad = 1;
+			continue;
+		}
+		*value++ = '\0';
+		if (strcmp(line, "bootfs") == 0)
+			bootfs = strcmp(value, fs.f_mntfromname) == 0;
+		else if (strcmp(value, "-") != 0 && value[0] != '\0')
+			trial = 1;
+	}
+	int status = pclose(pipe);
+	if (status != 0 || lines != 3 || bad)
+		die("cannot read the pool's trial state; nothing written");
+	if (trial)
+		die("a protected trial is armed or kept; pie-boot cancel ends it; nothing written");
+	if (!bootfs)
+		skip("the running root is not confirmed as persistent bootfs; nothing written");
 }
 
 static uint32_t
@@ -275,6 +347,7 @@ main(int argc, char **argv)
 	if (i == sizeof(boards) / sizeof(boards[0]))
 		skip("%s is not a board this loader is for; nothing written", target);
 
+	persistent_root();
 	p = popen(PARTITION, "r");
 	if (p == NULL)
 		die("cannot run %s: %s", PARTITION, strerror(errno));

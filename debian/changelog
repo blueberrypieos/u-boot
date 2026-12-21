@@ -1,3 +1,22 @@
+u-boot (2026.10+ds2-1) blueberry-pie-os; urgency=medium
+
+  * boot.scr runs one protected root trial on the RG353V. It consumes a
+    one-shot marker on the boot partition and checks it reads back. Then it
+    checks the trial's manifest and the hash of every file it loads.
+  * A trial that is not valid, or that fails to load, boots the recovery
+    files from their own directory. If these fail to load or fail their
+    checks, boot.scr resets the board.
+  * U-Boot enables its FAT write, SHA-256, setexpr, env export and watchdog
+    commands.
+  * The loader updater and the package's postinst leave the loader alone in
+    a staged package root, during a trial and on a root that is not the
+    pool's bootfs.
+  * The loader updater takes the lock of pie-boot and softreboot. It writes
+    nothing and exits 1 while another command holds that lock, or while the
+    pool records a protected trial.
+
+ -- Maxwell <maxwell@blueberrypieos.com>  Sat, 19 Dec 2026 22:30:00 +0000
+
 u-boot (2026.10+ds1-4) blueberry-pie-os; urgency=medium
 
   * The RG353V boots with the charger in after a global or watchdog reset.

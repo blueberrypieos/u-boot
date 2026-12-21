@@ -1,6 +1,16 @@
 #!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026 The Blueberry Pie OS Authors
 set -e
 if [ "$1" = configure ] && [ -z "${DPKG_ROOT:-}" ] && [ "$(uname -s)" = Darwin ]; then
+	if sysctl -n kern.bootargs 2>/dev/null | awk '{ for (i=1;i<=NF;i++) if ($i == "pie_trial=1") found=1 } END { exit !found }'; then exit 0; fi
+	root=$(df / | awk 'NR == 2 { print $1 }')
+	case $root in
+	*/root/*)
+		pool=${root%%/*}
+		[ "$root" = "$(zpool get -H -o value bootfs "$pool" 2>/dev/null)" ] || exit 0
+		;;
+	esac
 	if [ -x /usr/libexec/blueberry-pie-os-update-boot ]; then
 		/usr/libexec/blueberry-pie-os-update-boot
 	fi

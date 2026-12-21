@@ -16,6 +16,8 @@ UBMAKE := PATH=$(HOST_PATH) PYTHONDONTWRITEBYTECODE=1 $(MAKE) -C $(SRCROOT) O=$(
 
 $(UB)/.config:
 	$(UBMAKE) $(BOARD)_defconfig
+	$(SRCROOT)/scripts/config --file $@ -e CMD_FAT -e FAT_WRITE -e CMD_HASH -e SHA256 -e CMD_SETEXPR -e CMD_EXPORTENV -e REGEX -e CMD_WDT -e WDT -e DESIGNWARE_WATCHDOG -d WATCHDOG_AUTOSTART -d WATCHDOG
+	$(UBMAKE) olddefconfig
 
 $(UB)/drivers/video/u_boot_logo.bmp: debian/pie.png debian/mklogo.py
 	mkdir -p $(dir $@)
@@ -39,6 +41,7 @@ $(OBJ)/boot.scr: debian/boot.cmd $(UB)/u-boot-rockchip.bin
 install: $(UB)/u-boot-rockchip.bin $(OBJ)/boot.scr $(OBJ)/pie-update-loader
 	install -D -m 644 $(UB)/u-boot-rockchip.bin $(ROOT)/usr/lib/u-boot/$(BOARD)/u-boot-rockchip.bin
 	install -D -m 644 $(OBJ)/boot.scr $(ROOT)/$(BOOT)/boot.scr
+	printf '1\n' > $(ROOT)/$(BOOT)/pie-boot-trial.version
 	install -D -m 755 $(OBJ)/pie-update-loader $(ROOT)/usr/sbin/pie-update-loader
 	install -D -m 644 debian/u-boot-rk3566.README $(ROOT)/usr/share/doc/u-boot-rk3566/README
 	set -e; for p in $(DOCS); do \

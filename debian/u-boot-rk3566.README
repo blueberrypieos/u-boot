@@ -42,6 +42,11 @@ It writes nothing:
 
 It never writes the GPT, and never writes past sector 24575.
 
+On a ZFS root it holds /var/run/pie-zfsroot.lock, the lock of pie-boot and
+softreboot, until it exits. It writes nothing and exits 1 while another
+command holds that lock, or while the pool records a protected trial. Run
+pie-boot cancel to end the trial, then run pie-update-loader again.
+
 Sectors 7168 to 7679 lie in the loader's padding, and hold 0xff in the file.
 Rockchip's vendor storage lives there: four parts of 64 KiB, which a vendor
 U-Boot that runs from the card may write. pie-update-loader neither compares
@@ -85,3 +90,34 @@ in usr/lib/u-boot/anbernic-rgxx3-rk3566.
 Don't write the first 16 MiB of the image the card was made from. The first
 boot grows the root pool's partition to the end of the card, and the image's
 partition table would put back the smaller partition under the pool.
+
+Protected root trials
+---------------------
+
+The boot script supports one protected RG353V trial through pie-boot. Trial
+and recovery payloads use separate FAT directories. A fixed marker names
+only a manifest hash. It never supplies boot commands or file paths.
+
+The script consumes the marker and checks its readback before loading the
+trial. It checks the fixed manifest and every payload hash. It starts the
+upstream DesignWare watchdog and confirms reset mode and a changing counter.
+The kernel keeps the configured absolute deadline after user-space startup.
+The controller defaults to 14400 seconds and accepts canonical decimal
+seconds from 60 through 86400. Short deadlines support recovery proofs.
+A failed trial load returns to the separate recovery files. If these fail
+to load or fail verification, the board resets on the same card.
+
+The binary enables upstream FAT writing, SHA-256, expressions and watchdog
+commands. Watchdog autostart and automatic servicing remain disabled. No
+upstream driver changes implement the trial protocol.
+
+The new loader image needs its own backup, deployment and readback gate
+before the first protected trial. A capability file beside boot.scr cannot
+prove that the image stored on the card was upgraded. Staging the controller
+or a kernel into another root must not update the live loader. The package
+hooks and loader writer refuse protected trials and roots outside persistent
+bootfs. Prepare and cold-boot a separate recovery clone with this boot
+support and the original working kernel. Keep the original root and its
+snapshot unchanged. The trial controller checks that clone's accepted
+loader, updater and boot-script hashes. A verified transient controller can
+perform staging without installing packages into the untouched original.

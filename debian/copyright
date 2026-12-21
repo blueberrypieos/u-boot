@@ -85,10 +85,7 @@ Files-Included:
  arch/arm/include/asm/macro.h
  arch/arm/include/asm/memory.h
  arch/arm/include/asm/posix_types.h
- arch/arm/include/asm/proc-armv/domain.h
- arch/arm/include/asm/proc-armv/processor.h
- arch/arm/include/asm/proc-armv/ptrace.h
- arch/arm/include/asm/proc-armv/system.h
+ arch/arm/include/asm/proc-armv/*
  arch/arm/include/asm/processor.h
  arch/arm/include/asm/psci.h
  arch/arm/include/asm/ptrace.h
@@ -127,7 +124,7 @@ Files-Included:
  arch/arm/mach-aspeed/ast2700/Kconfig
  arch/arm/mach-at91/Kconfig
  arch/arm/mach-axiado/Kconfig
- arch/arm/mach-axiado/scm3005/Kconfig
+ arch/arm/mach-axiado/scm3005/*
  arch/arm/mach-bcm283x/Kconfig
  arch/arm/mach-bcmbca/Kconfig
  arch/arm/mach-bcmbca/bcm47622/Kconfig
@@ -161,8 +158,8 @@ Files-Included:
  arch/arm/mach-imx/mx6/Kconfig
  arch/arm/mach-imx/mx7/Kconfig
  arch/arm/mach-imx/mx7ulp/Kconfig
- arch/arm/mach-imx/mxs/Kconfig
- arch/arm/mach-integrator/Kconfig
+ arch/arm/mach-imx/mxs/*
+ arch/arm/mach-integrator/*
  arch/arm/mach-ipq40xx/Kconfig
  arch/arm/mach-k3/Kconfig
  arch/arm/mach-k3/am62ax/Kconfig
@@ -195,7 +192,7 @@ Files-Included:
  arch/arm/mach-omap2/omap4/Kconfig
  arch/arm/mach-omap2/omap5/Kconfig
  arch/arm/mach-owl/Kconfig
- arch/arm/mach-qemu/Kconfig
+ arch/arm/mach-qemu/*
  arch/arm/mach-renesas/Kconfig
  arch/arm/mach-renesas/Kconfig.32
  arch/arm/mach-renesas/Kconfig.64
@@ -222,11 +219,7 @@ Files-Included:
  arch/arm/mach-rockchip/rk3399/Kconfig
  arch/arm/mach-rockchip/rk3506/Kconfig
  arch/arm/mach-rockchip/rk3528/Kconfig
- arch/arm/mach-rockchip/rk3568/Kconfig
- arch/arm/mach-rockchip/rk3568/Makefile
- arch/arm/mach-rockchip/rk3568/clk_rk3568.c
- arch/arm/mach-rockchip/rk3568/rk3568.c
- arch/arm/mach-rockchip/rk3568/syscon_rk3568.c
+ arch/arm/mach-rockchip/rk3568/*
  arch/arm/mach-rockchip/rk3576/Kconfig
  arch/arm/mach-rockchip/rk3588/Kconfig
  arch/arm/mach-rockchip/rv1108/Kconfig
@@ -239,11 +232,11 @@ Files-Included:
  arch/arm/mach-sc5xx/Kconfig
  arch/arm/mach-snapdragon/Kconfig
  arch/arm/mach-socfpga/Kconfig
- arch/arm/mach-sti/Kconfig
+ arch/arm/mach-sti/*
  arch/arm/mach-stm32/Kconfig
- arch/arm/mach-stm32/stm32f4/Kconfig
- arch/arm/mach-stm32/stm32f7/Kconfig
- arch/arm/mach-stm32/stm32h7/Kconfig
+ arch/arm/mach-stm32/stm32f4/*
+ arch/arm/mach-stm32/stm32f7/*
+ arch/arm/mach-stm32/stm32h7/*
  arch/arm/mach-stm32mp/Kconfig
  arch/arm/mach-stm32mp/Kconfig.13x
  arch/arm/mach-stm32mp/Kconfig.15x
@@ -261,12 +254,12 @@ Files-Included:
  arch/arm/mach-tegra/tegra30/Kconfig
  arch/arm/mach-u8500/Kconfig
  arch/arm/mach-uniphier/Kconfig
- arch/arm/mach-versal-net/Kconfig
  arch/arm/mach-versal/Kconfig
+ arch/arm/mach-versal-net/Kconfig
  arch/arm/mach-versal2/Kconfig
  arch/arm/mach-zynq/Kconfig
- arch/arm/mach-zynqmp-r5/Kconfig
  arch/arm/mach-zynqmp/Kconfig
+ arch/arm/mach-zynqmp-r5/Kconfig
  arch/m68k/Kconfig
  arch/microblaze/Kconfig
  arch/mips/Kconfig
@@ -373,7 +366,7 @@ Files-Included:
  board/andestech/ae350/Kconfig
  board/andestech/voyager/Kconfig
  board/aristainetos/Kconfig
- board/aristainetos/common/Kconfig
+ board/aristainetos/common/*
  board/armadeus/opos6uldev/Kconfig
  board/armltd/corstone1000/Kconfig
  board/armltd/total_compute/Kconfig
@@ -413,8 +406,8 @@ Files-Included:
  board/atmel/sama7g5ek/Kconfig
  board/avionic-design/medcom-wide/Kconfig
  board/avionic-design/plutux/Kconfig
- board/avionic-design/tec-ng/Kconfig
  board/avionic-design/tec/Kconfig
+ board/avionic-design/tec-ng/Kconfig
  board/axiado/scm3005/Kconfig
  board/beagle/beagleboneai64/Kconfig
  board/beagle/beagleplay/Kconfig
@@ -464,7 +457,7 @@ Files-Included:
  board/coolpi/genbook_cm5_rk3588/Kconfig
  board/coreboot/Kconfig
  board/coreboot/coreboot/Kconfig
- board/cortina/common/Kconfig
+ board/cortina/common/*
  board/cortina/presidio-asic/Kconfig
  board/cssi/cmpc885/Kconfig
  board/cssi/cmpcpro/Kconfig
@@ -735,16 +728,16 @@ Files-Included:
  board/pine64/rockpro64_rk3399/Kconfig
  board/polyhex/imx8mp_debix_model_a/Kconfig
  board/powkiddy/x55/Kconfig
- board/purism/librem5-devkit/Kconfig
  board/purism/librem5/Kconfig
+ board/purism/librem5-devkit/Kconfig
  board/qca/ap121/Kconfig
  board/qca/ap143/Kconfig
  board/qca/ap152/Kconfig
  board/qnap/ts433/Kconfig
+ board/radxa/rock/Kconfig
  board/radxa/rock-2-rk3528/Kconfig
  board/radxa/rock-5-itx-rk3588/Kconfig
  board/radxa/rock-5c-rk3588s/Kconfig
- board/radxa/rock/Kconfig
  board/radxa/rock2/Kconfig
  board/radxa/rock5a-rk3588s/Kconfig
  board/radxa/rock5b-rk3588/Kconfig
@@ -764,7 +757,7 @@ Files-Included:
  board/renesas/gose/Kconfig
  board/renesas/grayhawk/Kconfig
  board/renesas/grpeach/Kconfig
- board/renesas/ironhide/Kconfig
+ board/renesas/ironhide/*
  board/renesas/koelsch/Kconfig
  board/renesas/lager/Kconfig
  board/renesas/porter/Kconfig
@@ -1018,6 +1011,7 @@ Files-Included:
  cmd/fdt.c
  cmd/fs.c
  cmd/gpt.c
+ cmd/hash.c
  cmd/help.c
  cmd/itest.c
  cmd/legacy-mtd-utils.c
@@ -1032,7 +1026,9 @@ Files-Included:
  cmd/panic.c
  cmd/part.c
  cmd/pinmux.c
+ cmd/printf.h
  cmd/pwm.c
+ cmd/setexpr.c
  cmd/sf.c
  cmd/sleep.c
  cmd/source.c
@@ -1043,6 +1039,7 @@ Files-Included:
  cmd/vbe.c
  cmd/version.c
  cmd/video.c
+ cmd/wdt.c
  cmd/ximg.c
  common/Kconfig
  common/Makefile
@@ -1514,15 +1511,17 @@ Files-Included:
  drivers/video/video_bmp.c
  drivers/video/zynqmp/Kconfig
  drivers/virtio/Kconfig
- drivers/w1-eeprom/Kconfig
  drivers/w1/Kconfig
+ drivers/w1-eeprom/Kconfig
  drivers/watchdog/Kconfig
  drivers/watchdog/Makefile
+ drivers/watchdog/designware_wdt.c
+ drivers/watchdog/wdt-uclass.c
  drivers/xen/Kconfig
  dts/Kconfig
  dts/Makefile
  dts/upstream/COPYING
- dts/upstream/include/dt-bindings/ata/ahci.h
+ dts/upstream/include/dt-bindings/ata/*
  dts/upstream/include/dt-bindings/clock/rk3568-cru.h
  dts/upstream/include/dt-bindings/gpio/gpio.h
  dts/upstream/include/dt-bindings/input/linux-event-codes.h
@@ -1581,10 +1580,7 @@ Files-Included:
  fs/ext4/ext4_common.c
  fs/ext4/ext4_common.h
  fs/ext4/ext4fs.c
- fs/fat/Kconfig
- fs/fat/Makefile
- fs/fat/fat.c
- fs/fat/fat_write.c
+ fs/fat/*
  fs/fs.c
  fs/fs_internal.c
  fs/jffs2/Kconfig
@@ -1660,7 +1656,6 @@ Files-Included:
  include/display.h
  include/display_options.h
  include/div64.h
- include/dm.h
  include/dm/acpi.h
  include/dm/device-internal.h
  include/dm/device.h
@@ -1686,6 +1681,7 @@ Files-Included:
  include/dm/uclass-internal.h
  include/dm/uclass.h
  include/dm/util.h
+ include/dm.h
  include/dsi_host.h
  include/dt-structs.h
  include/dwmmc.h
@@ -1817,9 +1813,7 @@ Files-Included:
  include/linux/zstd_lib.h
  include/lmb.h
  include/log.h
- include/lzma/LzmaDec.h
- include/lzma/LzmaTools.h
- include/lzma/LzmaTypes.h
+ include/lzma/*
  include/malloc.h
  include/mapmem.h
  include/memalign.h
@@ -1831,10 +1825,8 @@ Files-Included:
  include/mipi_dsi.h
  include/misc.h
  include/mmc.h
+ include/mtd/*
  include/mtd.h
- include/mtd/cfi_flash.h
- include/mtd/mtd-abi.h
- include/mtd/ubi-user.h
  include/mux.h
  include/nand.h
  include/net-common.h
@@ -1857,13 +1849,13 @@ Files-Included:
  include/phy_interface.h
  include/phys2bus.h
  include/post.h
- include/power-domain-uclass.h
- include/power-domain.h
  include/power/fan53555.h
  include/power/pmic.h
  include/power/power_chrg.h
  include/power/regulator.h
  include/power/rk8xx_pmic.h
+ include/power-domain-uclass.h
+ include/power-domain.h
  include/pvblock.h
  include/pwm.h
  include/pwrseq.h
@@ -1942,8 +1934,7 @@ Files-Included:
  include/uboot_aes.h
  include/upl.h
  include/uthread.h
- include/valgrind/memcheck.h
- include/valgrind/valgrind.h
+ include/valgrind/*
  include/vbe.h
  include/version.h
  include/version_string.h
@@ -1982,7 +1973,7 @@ Files-Included:
  lib/div64.c
  lib/ecdsa/Kconfig
  lib/ecdsa/ecdsa-libcrypto.c
- lib/efi/Kconfig
+ lib/efi/*
  lib/efi_client/Kconfig
  lib/efi_loader/Kconfig
  lib/efi_selftest/Kconfig
@@ -2087,7 +2078,7 @@ Files-Included:
  scripts/check-local-export
  scripts/check-of.sh
  scripts/clang-version.sh
- scripts/dtc-version.sh
+ scripts/config
  scripts/dtc/Makefile
  scripts/dtc/README
  scripts/dtc/checks.c
@@ -2099,21 +2090,7 @@ Files-Included:
  scripts/dtc/fdtoverlay.c
  scripts/dtc/flattree.c
  scripts/dtc/fstree.c
- scripts/dtc/libfdt/Makefile.libfdt
- scripts/dtc/libfdt/fdt.c
- scripts/dtc/libfdt/fdt.h
- scripts/dtc/libfdt/fdt_addresses.c
- scripts/dtc/libfdt/fdt_check.c
- scripts/dtc/libfdt/fdt_empty_tree.c
- scripts/dtc/libfdt/fdt_overlay.c
- scripts/dtc/libfdt/fdt_ro.c
- scripts/dtc/libfdt/fdt_rw.c
- scripts/dtc/libfdt/fdt_strerror.c
- scripts/dtc/libfdt/fdt_sw.c
- scripts/dtc/libfdt/fdt_wip.c
- scripts/dtc/libfdt/libfdt.h
- scripts/dtc/libfdt/libfdt_env.h
- scripts/dtc/libfdt/libfdt_internal.h
+ scripts/dtc/libfdt/*
  scripts/dtc/livetree.c
  scripts/dtc/pylibfdt/Makefile
  scripts/dtc/pylibfdt/libfdt.i_shipped
@@ -2124,6 +2101,7 @@ Files-Included:
  scripts/dtc/util.c
  scripts/dtc/util.h
  scripts/dtc/version_gen.h
+ scripts/dtc-version.sh
  scripts/env2string.awk
  scripts/gcc-stack-usage.sh
  scripts/gcc-version.sh
@@ -2217,16 +2195,7 @@ Files-Included:
  tools/imximage.c
  tools/kwbimage.c
  tools/kwbimage.h
- tools/libfdt/fdt.c
- tools/libfdt/fdt_addresses.c
- tools/libfdt/fdt_check.c
- tools/libfdt/fdt_empty_tree.c
- tools/libfdt/fdt_overlay.c
- tools/libfdt/fdt_ro.c
- tools/libfdt/fdt_rw.c
- tools/libfdt/fdt_strerror.c
- tools/libfdt/fdt_sw.c
- tools/libfdt/fdt_wip.c
+ tools/libfdt/*
  tools/logos/denx.bmp
  tools/lpc32xximage.c
  tools/mkenvimage.c
@@ -2256,7 +2225,7 @@ Files-Included:
  tools/rkimage.c
  tools/rksd.c
  tools/rkspi.c
- tools/scripts/define2mk.sed
+ tools/scripts/*
  tools/sfspl.c
  tools/socfpgaimage.c
  tools/spl_size_limit.c
@@ -3936,6 +3905,37 @@ Files: debian/build/obj/u-boot/include/bmp_logo.h
  debian/build/obj/u-boot/include/generated/timestamp_autogenerated.h
  debian/build/obj/u-boot/include/generated/dt.h
 Copyright: Wolfgang Denk and many others
+License: GPL-2.0-only
+
+Files: cmd/hash.c
+Copyright: 2000 Wolfgang Denk, DENX Software Engineering, wd@denx.de.
+ 2011 Joe Hershberger, National Instruments, joe.hershberger@ni.com
+ 2012 The Chromium OS Authors.
+License: GPL-2.0-or-later
+
+Files: cmd/printf.h
+Copyright: No copyright statement in this file
+License: GPL-2.0-or-later
+
+Files: cmd/setexpr.c
+Copyright: 2008 Freescale Semiconductor, Inc.
+ 2013 Wolfgang Denk <wd@denx.de>
+License: GPL-2.0-or-later
+
+Files: cmd/wdt.c
+Copyright: 2019 Michael Walle <michael@walle.cc>
+License: GPL-2.0-or-later
+
+Files: drivers/watchdog/designware_wdt.c
+Copyright: 2013 Altera Corporation <www.altera.com>
+License: GPL-2.0-or-later
+
+Files: drivers/watchdog/wdt-uclass.c
+Copyright: 2017 Google, Inc
+License: GPL-2.0-or-later
+
+Files: scripts/config
+Copyright: No copyright statement in this file
 License: GPL-2.0-only
 
 License: GPL-2.0-only
