@@ -11,10 +11,11 @@ The GPT
 
 A card made for the RG353V holds a GPT besides its MBR: a header in sector 1,
 128 entries in sectors 2 to 33, and their backup in the card's last 33
-sectors. It lists one partition, uboot, at sectors 16384 to 24575. The loader
-on the RG353V's eMMC, which starts Android, loads U-Boot from a card only
-through that partition. The MBR has no 0xEE entry, so PIE, U-Boot and Linux
-read only the MBR.
+sectors. Its first entry is the partition uboot, at sectors 16384 to 24575.
+The loader on the RG353V's eMMC, which starts Android, loads U-Boot from a
+card only through that partition. Up to two kernel partitions for a
+Chromebook may follow, between sectors 24576 and 163839. The MBR has no 0xEE
+entry, so PIE, U-Boot and Linux read only the MBR.
 
 Don't let a partitioning tool repair this GPT. gdisk and sgdisk report it as
 invalid and offer to fix it, and a fixed GPT hides the MBR's partitions.

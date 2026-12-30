@@ -1,0 +1,139 @@
+Description: Assert soft reset on sunxi TWI controllers
+ On sun6i and later, writing zero has no effect. Set bit 0 of TWI_SRST
+ and wait up to one millisecond for it to clear. Program the clock and
+ address even on timeout before returning the error. Keep the Marvell
+ reset sequence unchanged.
+Author: The Blueberry Pie OS Authors
+Forwarded: no
+Last-Update: 2026-12-30
+
+--- a/drivers/i2c/mvtwsi.c
++++ b/drivers/i2c/mvtwsi.c
+@@ -7,6 +7,7 @@
+  * Copyright (c) 2010 Albert Aribaud.
+  *
+  * Modified 2026-12-30: wait for STOP on sunxi (GPL-2.0 section 2(a)).
++ * Modified 2026-12-30: assert soft reset on sunxi (GPL-2.0 section 2(a)).
+  */
+ 
+ #include <config.h>
+@@ -457,12 +458,22 @@
+  *
+  * @twsi:	The MVTWSI register structure to use.
+  */
+-static void twsi_reset(struct mvtwsi_registers *twsi)
++static int twsi_reset(struct mvtwsi_registers *twsi)
+ {
+-	/* Reset controller */
++#if MVTWSI_SUN6I_OR_LATER
++	int timeout = 1000;
++
++	writel(BIT(0), &twsi->soft_reset);
++	while (readl(&twsi->soft_reset) & BIT(0)) {
++		if (!timeout--)
++			return -ETIMEDOUT;
++		udelay(1);
++	}
++#else
+ 	writel(0, &twsi->soft_reset);
+-	/* Wait 2 ms -- this is what the Marvell LSP does */
+ 	udelay(20000);
++#endif
++	return 0;
+ }
+ 
+ /*
+@@ -519,13 +530,13 @@
+  * Return: Zero if the operation succeeded, or a non-zero code if a time out
+  *	   occurred.
+  */
+-static void __twsi_i2c_init(struct mvtwsi_registers *twsi, int speed,
+-			    int slaveadd, uint *actual_speed)
++static int __twsi_i2c_init(struct mvtwsi_registers *twsi, int speed,
++			   int slaveadd, uint *actual_speed)
+ {
+ 	uint tmp_speed;
++	int ret;
+ 
+-	/* Reset controller */
+-	twsi_reset(twsi);
++	ret = twsi_reset(twsi);
+ 	/* Set speed */
+ 	tmp_speed = __twsi_i2c_set_bus_speed(twsi, speed);
+ 	if (actual_speed)
+@@ -539,6 +550,7 @@
+ #else
+ 	(void) twsi_stop(twsi, 10000);
+ #endif
++	return ret;
+ }
+ 
+ /*
+@@ -550,17 +562,17 @@
+  * @twsi:	The MVTWSI register structure to use.
+  * @tick:	The duration of a clock cycle at the current I2C speed.
+  */
+-static void __twsi_i2c_reinit(struct mvtwsi_registers *twsi, uint tick)
++static int __twsi_i2c_reinit(struct mvtwsi_registers *twsi, uint tick)
+ {
+ 	uint baud;
+ 	uint slaveadd;
++	int ret;
+ 
+ 	/* Save baud, address registers */
+ 	baud = readl(&twsi->baudrate);
+ 	slaveadd = readl(&twsi->slave_address);
+ 
+-	/* Reset controller */
+-	twsi_reset(twsi);
++	ret = twsi_reset(twsi);
+ 
+ 	/* Restore baud, address registers */
+ 	writel(baud, &twsi->baudrate);
+@@ -569,6 +581,7 @@
+ 
+ 	/* Assert STOP, but don't care for the result */
+ 	(void) twsi_stop(twsi, tick);
++	return ret;
+ }
+ 
+ /*
+@@ -671,8 +684,11 @@
+ 
+ 	/* Check for (and clear) a bus error from a previous failed transaction
+ 	 * or another master on the same bus */
+-	if (readl(&twsi->status) == MVTWSI_BUS_ERROR)
+-		__twsi_i2c_reinit(twsi, tick);
++	if (readl(&twsi->status) == MVTWSI_BUS_ERROR) {
++		status = __twsi_i2c_reinit(twsi, tick);
++		if (status)
++			return status;
++	}
+ 
+ 	if (alen > 0) {
+ 		/* Begin i2c write to send the address bytes */
+@@ -723,8 +739,11 @@
+ 
+ 	/* Check for (and clear) a bus error from a previous failed transaction
+ 	 * or another master on the same bus */
+-	if (readl(&twsi->status) == MVTWSI_BUS_ERROR)
+-		__twsi_i2c_reinit(twsi, tick);
++	if (readl(&twsi->status) == MVTWSI_BUS_ERROR) {
++		status = __twsi_i2c_reinit(twsi, tick);
++		if (status)
++			return status;
++	}
+ 
+ 	/* Begin i2c write to send first the address bytes, then the
+ 	 * data bytes */
+@@ -908,7 +927,9 @@
+ 	if (!ret)
+ 		clk_enable(&clk);
+ 
+-	__twsi_i2c_init(dev->base, dev->speed, dev->slaveadd, &actual_speed);
++	ret = __twsi_i2c_init(dev->base, dev->speed, dev->slaveadd, &actual_speed);
++	if (ret)
++		return ret;
+ 	dev->speed = actual_speed;
+ 	dev->tick = calc_tick(dev->speed);
+ 	return 0;

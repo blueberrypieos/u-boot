@@ -1,0 +1,113 @@
+Description: Wait for the sunxi TWI controller to finish STOP
+ On sun6i and later, check both idle status and the STOP bit through
+ the last delay. Report a timeout with the actual bus status and pass
+ it back from a probe as well as a read or write.
+Author: The Blueberry Pie OS Authors
+Forwarded: no
+Last-Update: 2026-12-30
+
+--- a/drivers/i2c/mvtwsi.c
++++ b/drivers/i2c/mvtwsi.c
+@@ -5,6 +5,8 @@
+  *
+  * Author: Albert Aribaud <albert.u.boot@aribaud.net>
+  * Copyright (c) 2010 Albert Aribaud.
++ *
++ * Modified 2026-12-30: wait for STOP on sunxi (GPL-2.0 section 2(a)).
+  */
+ 
+ #include <config.h>
+@@ -125,8 +127,10 @@
+ #if defined(CONFIG_SUNXI_GEN_SUN6I) || defined(CONFIG_SUN50I_GEN_H6) || \
+     defined(CONFIG_SUNXI_GEN_NCAT2)
+ #define	MVTWSI_CONTROL_CLEAR_IFLG	0x00000008
++#define MVTWSI_SUN6I_OR_LATER		1
+ #else
+ #define	MVTWSI_CONTROL_CLEAR_IFLG	0x00000000
++#define MVTWSI_SUN6I_OR_LATER		0
+ #endif
+ 
+ /*
+@@ -384,6 +388,33 @@
+ 	return status;
+ }
+ 
++static int twsi_wait_stop(struct mvtwsi_registers *twsi, uint tick)
++{
++	int control, stop_status;
++	int timeout = 1000;
++
++	do {
++		stop_status = readl(&twsi->status);
++		if (stop_status == MVTWSI_STATUS_IDLE) {
++			control = readl(&twsi->control);
++			if (!MVTWSI_SUN6I_OR_LATER ||
++			    !(control & MVTWSI_CONTROL_STOP))
++				return 0;
++		}
++		ndelay(tick);
++	} while (timeout--);
++	control = readl(&twsi->control);
++	if (MVTWSI_SUN6I_OR_LATER) {
++		stop_status = readl(&twsi->status);
++		if (stop_status == MVTWSI_STATUS_IDLE &&
++		    !(control & MVTWSI_CONTROL_STOP))
++			return 0;
++	}
++	return mvtwsi_error(MVTWSI_ERROR_TIMEOUT, control,
++			    MVTWSI_SUN6I_OR_LATER ? stop_status : 0,
++			    MVTWSI_STATUS_IDLE);
++}
++
+ /*
+  * twsi_stop() - Assert a STOP condition on the bus.
+  *
+@@ -397,25 +428,9 @@
+  */
+ static int twsi_stop(struct mvtwsi_registers *twsi, uint tick)
+ {
+-	int control, stop_status;
+-	int status = 0;
+-	int timeout = 1000;
+-
+-	/* Assert STOP */
+-	control = MVTWSI_CONTROL_TWSIEN | MVTWSI_CONTROL_STOP;
+-	writel(control | MVTWSI_CONTROL_CLEAR_IFLG, &twsi->control);
+-	/* Wait for IDLE; IFLG won't rise, so we can't use twsi_wait() */
+-	do {
+-		stop_status = readl(&twsi->status);
+-		if (stop_status == MVTWSI_STATUS_IDLE)
+-			break;
+-		ndelay(tick); /* One clock cycle */
+-	} while (timeout--);
+-	control = readl(&twsi->control);
+-	if (stop_status != MVTWSI_STATUS_IDLE)
+-		status = mvtwsi_error(MVTWSI_ERROR_TIMEOUT,
+-				      control, status, MVTWSI_STATUS_IDLE);
+-	return status;
++	writel(MVTWSI_CONTROL_TWSIEN | MVTWSI_CONTROL_STOP |
++	       MVTWSI_CONTROL_CLEAR_IFLG, &twsi->control);
++	return twsi_wait_stop(twsi, tick);
+ }
+ 
+ /*
+@@ -609,7 +624,7 @@
+ 				 uint tick)
+ {
+ 	u8 dummy_byte;
+-	int status;
++	int status, stop_status;
+ 
+ 	/* Begin i2c read */
+ 	status = i2c_begin(twsi, MVTWSI_STATUS_START, (chip << 1) | 1, tick);
+@@ -617,7 +632,9 @@
+ 	if (status == 0)
+ 		status = twsi_recv(twsi, &dummy_byte, MVTWSI_READ_NAK, tick);
+ 	/* Stop transaction */
+-	twsi_stop(twsi, tick);
++	stop_status = twsi_stop(twsi, tick);
++	if (MVTWSI_SUN6I_OR_LATER && !status)
++		return stop_status;
+ 	/* Return 0, or the status of the first failure */
+ 	return status;
+ }

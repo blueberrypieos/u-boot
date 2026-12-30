@@ -1,0 +1,27 @@
+u-boot-h700
+===========
+
+/usr/lib/u-boot/anbernic_rg35xx_h700/u-boot-sunxi-with-spl.bin is U-Boot for
+the Anbernic RG40XX H, built from the unmodified anbernic_rg35xx_h700
+configuration, with its SPL and BL31. The SPL sets up the board's LPDDR4
+memory. The boot ROM reads the SPL from byte 8192, sector 16, of the first SD
+card. U-Boot then runs boot.scr from the card's boot partition.
+
+The package only installs the file. It never writes to a card.
+
+Writing it to a card
+--------------------
+
+    dd if=u-boot-sunxi-with-spl.bin of=/dev/sdX bs=512 seek=16 conv=notrunc,fsync
+
+/dev/sdX is the whole card. The file must fit before the first partition.
+
+Sectors 0 to 15 stay as they are, so the card keeps an MBR. A usual GPT does
+not fit: its entries take sectors 2 to 33, and the loader starts at sector 16.
+A GPT works only with at most 56 entries in sectors 2 to 15.
+
+An interrupted write
+--------------------
+
+The card does not boot after a broken write. Write the file again from another
+computer.

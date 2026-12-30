@@ -1,0 +1,233 @@
+Description: Release SDA before a transfer on sun6i and newer TWI controllers
+ Wait for any pending STOP. Reset once if it stays set. On a busy bus
+ or a START timeout, require SDA low and SCL high throughout 200 us of
+ sampling. Pulse SCL up to nine times and release SDA with SCL high
+ to send STOP. Reset the controller, restore the clock and address and
+ check the pins without sending another STOP. Retry the first START
+ once. After a repeated START timeout, free the bus and return the
+ error without sending the first message again.
+Author: The Blueberry Pie OS Authors
+Forwarded: no
+Last-Update: 2026-12-30
+
+--- a/drivers/i2c/mvtwsi.c
++++ b/drivers/i2c/mvtwsi.c
+@@ -8,6 +8,7 @@
+  *
+  * Modified 2026-12-30: wait for STOP on sunxi (GPL-2.0 section 2(a)).
+  * Modified 2026-12-30: assert soft reset on sunxi (GPL-2.0 section 2(a)).
++ * Modified 2026-12-30: recover a stuck sunxi I2C bus (GPL-2.0 section 2(a)).
+  */
+ 
+ #include <config.h>
+@@ -65,6 +66,7 @@
+ 	u32 baudrate;
+ 	u32 soft_reset;
+ 	u32 debug; /* Dummy field for build compatibility with mvebu */
++	u32 line_control;
+ };
+ 
+ #else
+@@ -579,11 +581,59 @@
+ 	writel(slaveadd, &twsi->slave_address);
+ 	writel(0, &twsi->xtnd_slave_addr);
+ 
+-	/* Assert STOP, but don't care for the result */
+-	(void) twsi_stop(twsi, tick);
++	if (!MVTWSI_SUN6I_OR_LATER)
++		(void)twsi_stop(twsi, tick);
+ 	return ret;
+ }
+ 
++#if MVTWSI_SUN6I_OR_LATER
++#define LCR_SDA_EN	BIT(0)
++#define LCR_SDA_CTL	BIT(1)
++#define LCR_SCL_EN	BIT(2)
++#define LCR_SCL_CTL	BIT(3)
++#define LCR_SDA_STATE	BIT(4)
++#define LCR_SCL_STATE	BIT(5)
++#define LCR_MANUAL	(LCR_SDA_EN | LCR_SCL_EN)
++#define LCR_RELEASE	(LCR_SDA_CTL | LCR_SCL_CTL)
++#define LCR_LINES	(LCR_SDA_STATE | LCR_SCL_STATE)
++
++static bool twsi_sda_stuck(struct mvtwsi_registers *twsi)
++{
++	int us = 200;
++
++	while ((readl(&twsi->line_control) & LCR_LINES) == LCR_SCL_STATE) {
++		if (!us--)
++			return true;
++		udelay(1);
++	}
++	return false;
++}
++
++static void twsi_drive(struct mvtwsi_registers *twsi, u32 lines)
++{
++	writel(LCR_MANUAL | lines, &twsi->line_control);
++	udelay(5);
++}
++
++static void twsi_clear_bus(struct mvtwsi_registers *twsi)
++{
++	int i;
++
++	writel(0, &twsi->control);
++	for (i = 0; i < 9; i++) {
++		twsi_drive(twsi, LCR_SDA_CTL);
++		twsi_drive(twsi, 0);
++		twsi_drive(twsi, LCR_SCL_CTL);
++		if (!(readl(&twsi->line_control) & LCR_SCL_STATE))
++			break;
++		twsi_drive(twsi, LCR_RELEASE);
++		if (readl(&twsi->line_control) & LCR_SDA_STATE)
++			break;
++	}
++	writel(LCR_RELEASE, &twsi->line_control);
++}
++#endif
++
+ /*
+  * i2c_begin() - Start a I2C transaction.
+  *
+@@ -621,6 +671,65 @@
+ 	return status;
+ }
+ 
++static int twsi_address(struct mvtwsi_registers *twsi, u8 target,
++			const u8 *addr, int alen, uint tick)
++{
++	bool pending = MVTWSI_SUN6I_OR_LATER &&
++		       (readl(&twsi->control) & MVTWSI_CONTROL_STOP) &&
++		       twsi_wait_stop(twsi, tick);
++	u32 state = readl(&twsi->status);
++	bool reset = pending || state == MVTWSI_BUS_ERROR;
++	int i, status;
++#if MVTWSI_SUN6I_OR_LATER
++	bool recover = (pending || state != MVTWSI_STATUS_IDLE) &&
++		       twsi_sda_stuck(twsi);
++
++retry:
++	if (recover) {
++		twsi_clear_bus(twsi);
++		reset = true;
++	}
++#endif
++	if (reset) {
++		status = __twsi_i2c_reinit(twsi, tick);
++		if (status)
++			return status;
++#if MVTWSI_SUN6I_OR_LATER
++		if (readl(&twsi->control) & MVTWSI_CONTROL_STOP)
++			return -ETIMEDOUT;
++		if ((readl(&twsi->line_control) & LCR_LINES) != LCR_LINES)
++			return -EBUSY;
++#endif
++	}
++
++	status = i2c_begin(twsi, MVTWSI_STATUS_START,
++			   alen > 0 ? target & ~1 : target, tick);
++#if MVTWSI_SUN6I_OR_LATER
++	if (!recover && (status >> 24) == MVTWSI_ERROR_TIMEOUT &&
++	    (u8)status == MVTWSI_STATUS_START && twsi_sda_stuck(twsi)) {
++		recover = true;
++		goto retry;
++	}
++#endif
++	for (i = alen; !status && i > 0; i--)
++		status = twsi_send(twsi, addr[i - 1], MVTWSI_STATUS_DATA_W_ACK,
++				   tick);
++	if (!status && alen > 0 && (target & 1))
++		status = i2c_begin(twsi, MVTWSI_STATUS_REPEATED_START, target,
++				   tick);
++
++#if MVTWSI_SUN6I_OR_LATER
++	if ((status >> 24) == MVTWSI_ERROR_TIMEOUT &&
++	    (u8)status == MVTWSI_STATUS_REPEATED_START &&
++	    twsi_sda_stuck(twsi)) {
++		twsi_clear_bus(twsi);
++		__twsi_i2c_reinit(twsi, tick);
++		return -ETIMEDOUT;
++	}
++#endif
++	return status;
++}
++
+ /*
+  * __twsi_i2c_probe_chip() - Probe the given I2C chip address.
+  *
+@@ -640,7 +749,13 @@
+ 	int status, stop_status;
+ 
+ 	/* Begin i2c read */
++#if MVTWSI_SUN6I_OR_LATER
++	status = twsi_address(twsi, (chip << 1) | 1, NULL, 0, tick);
++	if (status < 0)
++		return status;
++#else
+ 	status = i2c_begin(twsi, MVTWSI_STATUS_START, (chip << 1) | 1, tick);
++#endif
+ 	/* Dummy read was accepted: receive byte, but NAK it. */
+ 	if (status == 0)
+ 		status = twsi_recv(twsi, &dummy_byte, MVTWSI_READ_NAK, tick);
+@@ -678,31 +793,11 @@
+ 			   u8 *addr, int alen, uchar *data, int length,
+ 			   uint tick)
+ {
+-	int status = 0;
+-	int stop_status;
+-	int expected_start = MVTWSI_STATUS_START;
+-
+-	/* Check for (and clear) a bus error from a previous failed transaction
+-	 * or another master on the same bus */
+-	if (readl(&twsi->status) == MVTWSI_BUS_ERROR) {
+-		status = __twsi_i2c_reinit(twsi, tick);
+-		if (status)
+-			return status;
+-	}
++	int status, stop_status;
+ 
+-	if (alen > 0) {
+-		/* Begin i2c write to send the address bytes */
+-		status = i2c_begin(twsi, expected_start, (chip << 1), tick);
+-		/* Send address bytes */
+-		while ((status == 0) && alen--)
+-			status = twsi_send(twsi, addr[alen],
+-					   MVTWSI_STATUS_DATA_W_ACK, tick);
+-		/* Send repeated STARTs after the initial START */
+-		expected_start = MVTWSI_STATUS_REPEATED_START;
+-	}
+-	/* Begin i2c read to receive data bytes */
+-	if (status == 0)
+-		status = i2c_begin(twsi, expected_start, (chip << 1) | 1, tick);
++	status = twsi_address(twsi, (chip << 1) | 1, addr, alen, tick);
++	if (status < 0)
++		return status;
+ 	/* Receive actual data bytes; set NAK if we if we have nothing more to
+ 	 * read */
+ 	while ((status == 0) && length--)
+@@ -737,21 +832,9 @@
+ {
+ 	int status, stop_status;
+ 
+-	/* Check for (and clear) a bus error from a previous failed transaction
+-	 * or another master on the same bus */
+-	if (readl(&twsi->status) == MVTWSI_BUS_ERROR) {
+-		status = __twsi_i2c_reinit(twsi, tick);
+-		if (status)
+-			return status;
+-	}
+-
+-	/* Begin i2c write to send first the address bytes, then the
+-	 * data bytes */
+-	status = i2c_begin(twsi, MVTWSI_STATUS_START, (chip << 1), tick);
+-	/* Send address bytes */
+-	while ((status == 0) && (alen-- > 0))
+-		status = twsi_send(twsi, addr[alen], MVTWSI_STATUS_DATA_W_ACK,
+-				   tick);
++	status = twsi_address(twsi, chip << 1, addr, alen, tick);
++	if (status < 0)
++		return status;
+ 	/* Send data bytes */
+ 	while ((status == 0) && (length-- > 0))
+ 		status = twsi_send(twsi, *(data++), MVTWSI_STATUS_DATA_W_ACK,

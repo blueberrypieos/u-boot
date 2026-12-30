@@ -1,2 +1,7 @@
 rgxx3-board-name.patch
 rgxx3-warm-reset.patch
+axp717-poweroff.patch
+sunxi-twi-stop.patch
+sunxi-twi-reset.patch
+sunxi-twi-recover.patch
+mvtwsi-dm-errors.patch

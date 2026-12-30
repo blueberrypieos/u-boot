@@ -1,3 +1,18 @@
+u-boot (2026.10+ds3-1) blueberry-pie-os; urgency=medium
+
+  * U-Boot for the Anbernic RG40XX H, in u-boot-h700. It is built from the
+    unmodified anbernic_rg35xx_h700 configuration with Trusted Firmware-A's
+    BL31 for the H616 family.
+  * U-Boot's poweroff command switches off boards with an AXP717, such as the
+    RG40XX H.
+  * The RG353V's loader keeps its build date, so its bytes stay the same and
+    an upgrade does not write it again.
+  * pie-update-loader accepts a card whose GPT also lists kernel partitions
+    for a Chromebook.
+  * U-Boot frees the power chip's I2C bus when a transfer left it busy.
+
+ -- Maxwell <maxwell@blueberrypieos.com>  Wed, 30 Dec 2026 10:24:50 +0000
+
 u-boot (2026.10+ds2-1) blueberry-pie-os; urgency=medium
 
   * boot.scr runs one protected root trial on the RG353V. It consumes a

@@ -10,7 +10,8 @@
  * when the root is on no disk slice, on a disk whose layout has no room for
  * the loader or that holds no Rockchip loader at sector 64, and when the disk
  * already holds those bytes. Sectors 1 to 33 must hold no GPT, or PIE's GPT:
- * one partition, uboot, at sectors 16384 to 24575, with PIE's GUIDs. The
+ * the partition uboot, at sectors 16384 to 24575, with PIE's GUIDs, and up to
+ * two kernel partitions for a Chromebook at sectors 24576 to 163839. The
  * RG353V's eMMC loader loads U-Boot from a card only through it. On a disk
  * with any other GPT it does nothing. It never writes the GPT. Sectors 7168
  * to 7679 are Rockchip vendor storage, which a vendor U-Boot that runs from
@@ -72,6 +73,9 @@ static const unsigned char uboot_type[16] = {
 };
 static const unsigned char uboot_guid[16] = {
 	0x55, 0x0b, 0x0d, 0x7d, 0x81, 0x3a, 0xa3, 0x51, 0x8d, 0x9a, 0xf5, 0x87, 0x9d, 0xce, 0xd4, 0xce,
+};
+static const unsigned char chromeos_kernel[16] = {
+	0x5d, 0x2a, 0x3a, 0xfe, 0x32, 0x4f, 0xa7, 0x41, 0xb7, 0x25, 0xac, 0xcc, 0x32, 0x85, 0xa3, 0x09,
 };
 static const unsigned char uboot_name[10] = { 'u', 0, 'b', 0, 'o', 0, 'o', 0, 't', 0 };
 
@@ -225,7 +229,7 @@ pie_gpt(const unsigned char *h, uint64_t count)
 	const unsigned char *e = h + SECTOR;
 	unsigned char check[92];
 	uint64_t alt = le64(h + 32);
-	size_t i;
+	size_t i, used;
 
 	memcpy(check, h, sizeof(check));
 	memset(check + 16, 0, 4);
@@ -242,8 +246,12 @@ pie_gpt(const unsigned char *h, uint64_t count)
 	    le64(e + 32) != 16384 || le64(e + 40) != END / SECTOR - 1 || le64(e + 48) != 0 ||
 	    memcmp(e + 56, uboot_name, sizeof(uboot_name)) != 0)
 		return 0;
+	for (used = 128; used < 384 && memcmp(e + used, chromeos_kernel, 16) == 0; used += 128)
+		if (le64(e + used + 32) < END / SECTOR || le64(e + used + 40) < le64(e + used + 32) ||
+		    le64(e + used + 40) > 163839)
+			return 0;
 	for (i = 56 + sizeof(uboot_name); i < ENTRIES; i++)
-		if (e[i] != 0)
+		if (e[i] != 0 && (i < 128 || i >= used))
 			return 0;
 	return 1;
 }

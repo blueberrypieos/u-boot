@@ -1,0 +1,40 @@
+Description: Power off the AXP717 with its own register
+ The poweroff command sets bit 7 of register 0x32 on every AXP PMIC. The
+ AXP717's datasheet has no register 0x32. The chip powers off with bit 0 of
+ register 0x27. U-Boot's SPL and Trusted Firmware-A use that bit too.
+Author: The Blueberry Pie OS Authors
+Forwarded: no
+Last-Update: 2026-12-24
+
+--- a/drivers/power/pmic/axp.c
++++ b/drivers/power/pmic/axp.c
+@@ -1,4 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0+
++/*
++ * Modified 2026-12-24: power off the AXP717 with its own register (GPL-2.0 section 2(a)).
++ */
+ 
+ #include <axp_pmic.h>
+ #include <dm.h>
+@@ -7,6 +10,9 @@
+ #include <power/pmic.h>
+ #include <sysreset.h>
+ 
++#define AXP717_SHUTDOWN		0x27
++#define AXP717_POWEROFF		BIT(0)
++
+ #if CONFIG_IS_ENABLED(SYSRESET)
+ static int axp_sysreset_request(struct udevice *dev, enum sysreset_t type)
+ {
+@@ -15,7 +21,10 @@
+ 	if (type != SYSRESET_POWER_OFF)
+ 		return -EPROTONOSUPPORT;
+ 
+-	ret = pmic_clrsetbits(dev->parent, AXP152_SHUTDOWN, 0, AXP152_POWEROFF);
++	if (dev_get_driver_data(dev->parent) == AXP717_ID)
++		ret = pmic_clrsetbits(dev->parent, AXP717_SHUTDOWN, 0, AXP717_POWEROFF);
++	else
++		ret = pmic_clrsetbits(dev->parent, AXP152_SHUTDOWN, 0, AXP152_POWEROFF);
+ 	if (ret < 0)
+ 		return ret;
+ 

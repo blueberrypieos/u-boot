@@ -1,0 +1,103 @@
+Description: Return negative errors from DM I2C transfers and probes
+ Convert packed controller errors to negative errno values on every
+ platform using this driver. A positive error can pass the error check
+ in pmic_clrsetbits and cause a write after a failed read. Keep the
+ packed status inside the driver and in the legacy interface.
+Author: The Blueberry Pie OS Authors
+Forwarded: no
+Last-Update: 2026-12-30
+
+--- a/drivers/i2c/mvtwsi.c
++++ b/drivers/i2c/mvtwsi.c
+@@ -9,6 +9,7 @@
+  * Modified 2026-12-30: wait for STOP on sunxi (GPL-2.0 section 2(a)).
+  * Modified 2026-12-30: assert soft reset on sunxi (GPL-2.0 section 2(a)).
+  * Modified 2026-12-30: recover a stuck sunxi I2C bus (GPL-2.0 section 2(a)).
++ * Modified 2026-12-30: report DM I2C errors as errno (GPL-2.0 section 2(a)).
+  */
+ 
+ #include <config.h>
+@@ -156,8 +157,10 @@
+ 	MVTWSI_STATUS_REPEATED_START	= 0x10,
+ 	/* Address + write bit transmitted, ACK received */
+ 	MVTWSI_STATUS_ADDR_W_ACK	= 0x18,
++	MVTWSI_STATUS_ADDR_W_NAK	= 0x20,
+ 	/* Data transmitted, ACK received */
+ 	MVTWSI_STATUS_DATA_W_ACK	= 0x28,
++	MVTWSI_STATUS_DATA_W_NAK	= 0x30,
+ 	/* Address + read bit transmitted, ACK received */
+ 	MVTWSI_STATUS_ADDR_R_ACK	= 0x40,
+ 	/* Address + read bit transmitted, ACK not received */
+@@ -251,10 +254,6 @@
+ /*
+  * mvtwsi_error() - Build I2C return code from error information
+  *
+- * For debugging purposes, this function packs some information of an occurred
+- * error into a return code. These error codes are returned from I2C API
+- * functions (i2c_{read,write}, dm_i2c_{read,write}, etc.).
+- *
+  * @ec:		The error class of the error (enum mvtwsi_error_class).
+  * @lc:		The last value of the control register.
+  * @ls:		The last value of the status register.
+@@ -940,11 +939,31 @@
+ #endif
+ #else /* CONFIG_DM_I2C */
+ 
++static int mvtwsi_dm_error(int status)
++{
++	if (status <= 0)
++		return status;
++	if ((status >> 24) == MVTWSI_ERROR_TIMEOUT)
++		return -ETIMEDOUT;
++
++	switch ((u8)(status >> 8)) {
++	case MVTWSI_STATUS_ADDR_W_NAK:
++	case MVTWSI_STATUS_DATA_W_NAK:
++	case MVTWSI_STATUS_ADDR_R_NAK:
++		return -EREMOTEIO;
++	default:
++		return -EIO;
++	}
++}
++
+ static int mvtwsi_i2c_probe_chip(struct udevice *bus, u32 chip_addr,
+ 				 u32 chip_flags)
+ {
+ 	struct mvtwsi_i2c_dev *dev = dev_get_priv(bus);
+-	return __twsi_i2c_probe_chip(dev->base, chip_addr, dev->tick);
++	int ret;
++
++	ret = __twsi_i2c_probe_chip(dev->base, chip_addr, dev->tick);
++	return mvtwsi_dm_error(ret);
+ }
+ 
+ static int mvtwsi_i2c_set_bus_speed(struct udevice *bus, uint speed)
+@@ -1024,7 +1043,7 @@
+ 	struct i2c_msg *dmsg, *omsg, dummy;
+ 	u8 *addr_buf_ptr;
+ 	u8 addr_buf[4];
+-	int i;
++	int i, ret;
+ 
+ 	memset(&dummy, 0, sizeof(struct i2c_msg));
+ 
+@@ -1044,13 +1063,13 @@
+ 		*addr_buf_ptr++ = omsg->buf[i - 1];
+ 
+ 	if (dmsg->flags & I2C_M_RD)
+-		return __twsi_i2c_read(dev->base, dmsg->addr, addr_buf,
+-				       omsg->len, dmsg->buf, dmsg->len,
+-				       dev->tick);
++		ret = __twsi_i2c_read(dev->base, dmsg->addr, addr_buf,
++				      omsg->len, dmsg->buf, dmsg->len, dev->tick);
+ 	else
+-		return __twsi_i2c_write(dev->base, dmsg->addr, addr_buf,
+-					omsg->len, dmsg->buf, dmsg->len,
+-					dev->tick);
++		ret = __twsi_i2c_write(dev->base, dmsg->addr, addr_buf,
++				       omsg->len, dmsg->buf, dmsg->len, dev->tick);
++
++	return mvtwsi_dm_error(ret);
+ }
+ 
+ static const struct dm_i2c_ops mvtwsi_i2c_ops = {

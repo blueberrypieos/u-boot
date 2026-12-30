@@ -4,9 +4,12 @@ Source: https://source.denx.de/u-boot/u-boot
  tag v2026.10 (commit 5508406582f6f7120dce0c4b3059819a41788db2)
 Disclaimer: u-boot-rockchip.bin includes BL31 from tf-a-rk3568 2.15.0+ds1-1 and
  Rockchip's DDR init firmware 1.26 from rk3566-firmware
- 1.26+git20260626.3e288fe.1+ds1-1. The DDR init firmware is non-free. The two
- packages' copyright files are installed beside this one, as
- copyright.tf-a-rk3568 and copyright.rk3566-firmware.
+ 1.26+git20260626.3e288fe.1+ds1-1. The DDR init firmware is non-free. Their
+ copyright files are installed beside this one, as copyright.tf-a-rk3568
+ and copyright.rk3566-firmware.
+ u-boot-sunxi-with-spl.bin includes BL31 from tf-a-h616 2.15.0+ds2-1. Its
+ copyright file is installed as copyright.tf-a-h616. It covers the sources
+ of both BL31 builds, so copyright.tf-a-rk3568 is the same file.
 Files-Excluded: *
 Files-Included:
  Kbuild
@@ -36,6 +39,7 @@ Files-Included:
  arch/arm/cpu/armv8/cpu.c
  arch/arm/cpu/armv8/exception_level.c
  arch/arm/cpu/armv8/exceptions.S
+ arch/arm/cpu/armv8/fel_utils.S
  arch/arm/cpu/armv8/fsl-layerscape/Kconfig
  arch/arm/cpu/armv8/fwcall.c
  arch/arm/cpu/armv8/generic_timer.c
@@ -49,6 +53,7 @@ Files-Included:
  arch/arm/dts/rk3568-u-boot.dtsi
  arch/arm/dts/rk356x-u-boot.dtsi
  arch/arm/dts/rockchip-u-boot.dtsi
+ arch/arm/dts/sunxi-u-boot.dtsi
  arch/arm/include/asm/arch-rk3568/boot0.h
  arch/arm/include/asm/arch-rockchip/boot0.h
  arch/arm/include/asm/arch-rockchip/boot_mode.h
@@ -66,6 +71,29 @@ Files-Included:
  arch/arm/include/asm/arch-rockchip/sdram.h
  arch/arm/include/asm/arch-rockchip/timer.h
  arch/arm/include/asm/arch-rockchip/vop_rk3288.h
+ arch/arm/include/asm/arch-sunxi/boot0.h
+ arch/arm/include/asm/arch-sunxi/clock.h
+ arch/arm/include/asm/arch-sunxi/clock_sun50i_h6.h
+ arch/arm/include/asm/arch-sunxi/cpu.h
+ arch/arm/include/asm/arch-sunxi/cpu_sun50i_h6.h
+ arch/arm/include/asm/arch-sunxi/display.h
+ arch/arm/include/asm/arch-sunxi/dram.h
+ arch/arm/include/asm/arch-sunxi/dram_dw_helpers.h
+ arch/arm/include/asm/arch-sunxi/dram_sun50i_h616.h
+ arch/arm/include/asm/arch-sunxi/gtbus.h
+ arch/arm/include/asm/arch-sunxi/i2c.h
+ arch/arm/include/asm/arch-sunxi/mmc.h
+ arch/arm/include/asm/arch-sunxi/p2wi.h
+ arch/arm/include/asm/arch-sunxi/pmic_bus.h
+ arch/arm/include/asm/arch-sunxi/prcm.h
+ arch/arm/include/asm/arch-sunxi/prcm_sun50i.h
+ arch/arm/include/asm/arch-sunxi/rsb.h
+ arch/arm/include/asm/arch-sunxi/serial.h
+ arch/arm/include/asm/arch-sunxi/spl.h
+ arch/arm/include/asm/arch-sunxi/sys_proto.h
+ arch/arm/include/asm/arch-sunxi/timer.h
+ arch/arm/include/asm/arch-sunxi/tzpc.h
+ arch/arm/include/asm/arch-sunxi/watchdog.h
  arch/arm/include/asm/armv8/mmu.h
  arch/arm/include/asm/armv8/sec_firmware.h
  arch/arm/include/asm/atomic.h
@@ -108,10 +136,14 @@ Files-Included:
  arch/arm/lib/bootm.c
  arch/arm/lib/cache.c
  arch/arm/lib/crt0_64.S
+ arch/arm/lib/crt0_aarch64_efi.S
+ arch/arm/lib/elf_aarch64_efi.lds
  arch/arm/lib/image.c
  arch/arm/lib/interrupts_64.c
  arch/arm/lib/psci-dt.c
+ arch/arm/lib/reloc_aarch64_efi.c
  arch/arm/lib/relocate_64.S
+ arch/arm/lib/reset.c
  arch/arm/lib/sections.c
  arch/arm/lib/setjmp_aarch64.S
  arch/arm/lib/spl.c
@@ -245,6 +277,17 @@ Files-Included:
  arch/arm/mach-stm32mp/Kconfig.25x
  arch/arm/mach-stm32mp/cmd_stm32prog/Kconfig
  arch/arm/mach-sunxi/Kconfig
+ arch/arm/mach-sunxi/Makefile
+ arch/arm/mach-sunxi/board.c
+ arch/arm/mach-sunxi/clock.c
+ arch/arm/mach-sunxi/clock_sun50i_h6.c
+ arch/arm/mach-sunxi/cpu_info.c
+ arch/arm/mach-sunxi/dram_dw_helpers.c
+ arch/arm/mach-sunxi/dram_helpers.c
+ arch/arm/mach-sunxi/dram_sun50i_h616.c
+ arch/arm/mach-sunxi/dram_timings/Makefile
+ arch/arm/mach-sunxi/dram_timings/h616_lpddr4_2133.c
+ arch/arm/mach-sunxi/pmic_bus.c
  arch/arm/mach-tegra/Kconfig
  arch/arm/mach-tegra/tegra114/Kconfig
  arch/arm/mach-tegra/tegra124/Kconfig
@@ -859,6 +902,8 @@ Files-Included:
  board/ste/stemmy/Kconfig
  board/storopack/smegw01/Kconfig
  board/sunxi/Kconfig
+ board/sunxi/Makefile
+ board/sunxi/board.c
  board/synopsys/axs10x/Kconfig
  board/synopsys/emsdp/Kconfig
  board/synopsys/hsdk/Kconfig
@@ -956,7 +1001,10 @@ Files-Included:
  boot/bootm.c
  boot/bootm_os.c
  boot/bootmeth-uclass.c
+ boot/bootmeth_efi.c
+ boot/bootmeth_efi_mgr.c
  boot/bootmeth_extlinux.c
+ boot/bootmeth_pxe.c
  boot/bootmeth_script.c
  boot/bootstd-uclass.c
  boot/common_fit.c
@@ -990,10 +1038,12 @@ Files-Included:
  cmd/Makefile
  cmd/arm/Makefile
  cmd/bdinfo.c
+ cmd/bind.c
  cmd/blk_common.c
  cmd/blkcache.c
  cmd/boot.c
  cmd/bootdev.c
+ cmd/bootefi.c
  cmd/bootflow.c
  cmd/booti.c
  cmd/bootm.c
@@ -1003,6 +1053,7 @@ Files-Included:
  cmd/cyclic.c
  cmd/dm.c
  cmd/echo.c
+ cmd/eficonfig.c
  cmd/elf.c
  cmd/exit.c
  cmd/ext2.c
@@ -1010,9 +1061,11 @@ Files-Included:
  cmd/fat.c
  cmd/fdt.c
  cmd/fs.c
+ cmd/gpio.c
  cmd/gpt.c
  cmd/hash.c
  cmd/help.c
+ cmd/i2c.c
  cmd/itest.c
  cmd/legacy-mtd-utils.c
  cmd/legacy-mtd-utils.h
@@ -1020,18 +1073,23 @@ Files-Included:
  cmd/load.c
  cmd/lzmadec.c
  cmd/mem.c
+ cmd/mii.c
  cmd/mmc.c
  cmd/mvebu/Kconfig
+ cmd/net-common.c
+ cmd/net.c
  cmd/nvedit.c
  cmd/panic.c
  cmd/part.c
  cmd/pinmux.c
  cmd/printf.h
  cmd/pwm.c
+ cmd/pxe.c
  cmd/setexpr.c
  cmd/sf.c
  cmd/sleep.c
  cmd/source.c
+ cmd/sysboot.c
  cmd/test.c
  cmd/ti/Kconfig
  cmd/unlz4.c
@@ -1067,6 +1125,7 @@ Files-Included:
  common/memsize.c
  common/memtop.c
  common/menu.c
+ common/miiphyutil.c
  common/s_record.c
  common/spl/Kconfig
  common/spl/Kconfig.nxp
@@ -1079,10 +1138,12 @@ Files-Included:
  common/spl/spl_mmc.c
  common/splash.c
  common/stdio.c
+ common/usb.c
  common/version.c
  common/xyzModem.c
  config.mk
  configs/anbernic-rgxx3-rk3566_defconfig
+ configs/anbernic_rg35xx_h700_defconfig
  disk/Kconfig
  disk/Makefile
  disk/disk-uclass.c
@@ -1105,6 +1166,7 @@ Files-Included:
  drivers/block/Kconfig
  drivers/block/Makefile
  drivers/block/blk-uclass.c
+ drivers/block/blk_legacy.c
  drivers/block/blkcache.c
  drivers/bootcount/Kconfig
  drivers/bus/Kconfig
@@ -1140,6 +1202,11 @@ Files-Included:
  drivers/clk/starfive/Kconfig
  drivers/clk/stm32/Kconfig
  drivers/clk/sunxi/Kconfig
+ drivers/clk/sunxi/Makefile
+ drivers/clk/sunxi/clk_h616.c
+ drivers/clk/sunxi/clk_h6_r.c
+ drivers/clk/sunxi/clk_sun6i_rtc.c
+ drivers/clk/sunxi/clk_sunxi.c
  drivers/clk/tegra/Kconfig
  drivers/clk/tegra/Makefile
  drivers/clk/thead/Kconfig
@@ -1216,18 +1283,23 @@ Files-Included:
  drivers/gpio/Makefile
  drivers/gpio/gpio-uclass.c
  drivers/gpio/rk_gpio.c
+ drivers/gpio/sunxi_gpio.c
  drivers/hwspinlock/Kconfig
  drivers/i2c/Kconfig
  drivers/i2c/Makefile
  drivers/i2c/acpi_i2c.h
  drivers/i2c/i2c-uclass.c
+ drivers/i2c/i2c_core.c
  drivers/i2c/muxes/Kconfig
+ drivers/i2c/mvtwsi.c
  drivers/i2c/rk_i2c.c
  drivers/i3c/Kconfig
  drivers/i3c/master/Kconfig
  drivers/input/Kconfig
  drivers/input/Makefile
+ drivers/input/input.c
  drivers/input/key_matrix.c
+ drivers/input/keyboard-uclass.c
  drivers/interconnect/Kconfig
  drivers/interconnect/qcom/Kconfig
  drivers/iommu/Kconfig
@@ -1250,12 +1322,15 @@ Files-Included:
  drivers/mmc/mmc-uclass.c
  drivers/mmc/mmc.c
  drivers/mmc/mmc_bootdev.c
+ drivers/mmc/mmc_legacy.c
  drivers/mmc/mmc_private.h
  drivers/mmc/mmc_write.c
  drivers/mmc/rockchip_dw_mmc.c
  drivers/mmc/rockchip_sdhci.c
  drivers/mmc/rpmb.c
  drivers/mmc/sdhci.c
+ drivers/mmc/sunxi_mmc.c
+ drivers/mmc/sunxi_mmc.h
  drivers/mtd/Kconfig
  drivers/mtd/Makefile
  drivers/mtd/mtd_uboot.c
@@ -1307,6 +1382,7 @@ Files-Included:
  drivers/phy/Makefile
  drivers/phy/allwinner/Kconfig
  drivers/phy/allwinner/Makefile
+ drivers/phy/allwinner/phy-sun4i-usb.c
  drivers/phy/cadence/Kconfig
  drivers/phy/cadence/Makefile
  drivers/phy/marvell/Kconfig
@@ -1353,20 +1429,23 @@ Files-Included:
  drivers/pinctrl/rockchip/pinctrl-rockchip.h
  drivers/pinctrl/spacemit/Kconfig
  drivers/pinctrl/starfive/Kconfig
- drivers/pinctrl/sunxi/Kconfig
+ drivers/pinctrl/sunxi/*
  drivers/pinctrl/tegra/Kconfig
  drivers/pinctrl/uniphier/Kconfig
  drivers/power/Kconfig
  drivers/power/Makefile
  drivers/power/acpi_pmc/Kconfig
+ drivers/power/axp_spl.c
  drivers/power/domain/Kconfig
  drivers/power/pmic/Kconfig
  drivers/power/pmic/Makefile
+ drivers/power/pmic/axp.c
  drivers/power/pmic/fan53555.c
  drivers/power/pmic/pmic-uclass.c
  drivers/power/pmic/rk8xx.c
  drivers/power/regulator/Kconfig
  drivers/power/regulator/Makefile
+ drivers/power/regulator/axp_regulator.c
  drivers/power/regulator/fan53555.c
  drivers/power/regulator/fixed.c
  drivers/power/regulator/regulator-uclass.c
@@ -1398,6 +1477,7 @@ Files-Included:
  drivers/reset/Kconfig
  drivers/reset/Makefile
  drivers/reset/reset-rockchip.c
+ drivers/reset/reset-sunxi.c
  drivers/reset/reset-uclass.c
  drivers/reset/rst-rk3506.c
  drivers/reset/rst-rk3528.c
@@ -1416,6 +1496,8 @@ Files-Included:
  drivers/serial/Makefile
  drivers/serial/ns16550.c
  drivers/serial/serial-uclass.c
+ drivers/serial/serial.c
+ drivers/serial/serial_ns16550.c
  drivers/sm/Kconfig
  drivers/smem/Kconfig
  drivers/smem/Makefile
@@ -1437,6 +1519,7 @@ Files-Included:
  drivers/sysreset/Makefile
  drivers/sysreset/sysreset-uclass.c
  drivers/sysreset/sysreset_rockchip.c
+ drivers/sysreset/sysreset_watchdog.c
  drivers/tee/Kconfig
  drivers/tee/broadcom/Kconfig
  drivers/tee/optee/Kconfig
@@ -1450,6 +1533,7 @@ Files-Included:
  drivers/usb/cdns3/Kconfig
  drivers/usb/cdns3/Makefile
  drivers/usb/common/Makefile
+ drivers/usb/common/common.c
  drivers/usb/dwc3/Kconfig
  drivers/usb/dwc3/Makefile
  drivers/usb/emul/Kconfig
@@ -1458,9 +1542,14 @@ Files-Included:
  drivers/usb/eth/Makefile
  drivers/usb/gadget/Kconfig
  drivers/usb/gadget/Makefile
+ drivers/usb/gadget/config.c
+ drivers/usb/gadget/epautoconf.c
  drivers/usb/gadget/udc/Makefile
+ drivers/usb/gadget/udc/udc-uclass.c
+ drivers/usb/gadget/usbstring.c
  drivers/usb/host/Kconfig
  drivers/usb/host/Makefile
+ drivers/usb/host/usb-uclass.c
  drivers/usb/isp1760/Kconfig
  drivers/usb/isp1760/Makefile
  drivers/usb/mtu3/Kconfig
@@ -1516,6 +1605,7 @@ Files-Included:
  drivers/watchdog/Kconfig
  drivers/watchdog/Makefile
  drivers/watchdog/designware_wdt.c
+ drivers/watchdog/sunxi_wdt.c
  drivers/watchdog/wdt-uclass.c
  drivers/xen/Kconfig
  dts/Kconfig
@@ -1523,6 +1613,9 @@ Files-Included:
  dts/upstream/COPYING
  dts/upstream/include/dt-bindings/ata/*
  dts/upstream/include/dt-bindings/clock/rk3568-cru.h
+ dts/upstream/include/dt-bindings/clock/sun50i-h6-r-ccu.h
+ dts/upstream/include/dt-bindings/clock/sun50i-h616-ccu.h
+ dts/upstream/include/dt-bindings/clock/sun6i-rtc.h
  dts/upstream/include/dt-bindings/gpio/gpio.h
  dts/upstream/include/dt-bindings/input/linux-event-codes.h
  dts/upstream/include/dt-bindings/interrupt-controller/arm-gic.h
@@ -1535,10 +1628,15 @@ Files-Included:
  dts/upstream/include/dt-bindings/reset/rockchip,rk3528-cru.h
  dts/upstream/include/dt-bindings/reset/rockchip,rk3576-cru.h
  dts/upstream/include/dt-bindings/reset/rockchip,rk3588-cru.h
+ dts/upstream/include/dt-bindings/reset/sun50i-h6-r-ccu.h
+ dts/upstream/include/dt-bindings/reset/sun50i-h616-ccu.h
  dts/upstream/include/dt-bindings/soc/rockchip,boot-mode.h
  dts/upstream/include/dt-bindings/soc/rockchip,vop2.h
  dts/upstream/include/dt-bindings/thermal/thermal.h
  dts/upstream/src/arm64/Makefile
+ dts/upstream/src/arm64/allwinner/sun50i-h616-cpu-opp.dtsi
+ dts/upstream/src/arm64/allwinner/sun50i-h616.dtsi
+ dts/upstream/src/arm64/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
  dts/upstream/src/arm64/rockchip/rk3566-anbernic-rg-arc-d.dts
  dts/upstream/src/arm64/rockchip/rk3566-anbernic-rg-arc-s.dts
  dts/upstream/src/arm64/rockchip/rk3566-anbernic-rg-arc.dtsi
@@ -1564,6 +1662,7 @@ Files-Included:
  env/callback.c
  env/common.c
  env/env.c
+ env/fat.c
  env/flags.c
  env/nowhere.c
  examples/Makefile
@@ -1612,12 +1711,20 @@ Files-Included:
  include/asm-offsets.h
  include/atf_common.h
  include/autoboot.h
+ include/axp152.h
+ include/axp209.h
+ include/axp221.h
+ include/axp305.h
+ include/axp809.h
+ include/axp818.h
+ include/axp_pmic.h
  include/backlight.h
  include/bcd.h
  include/binman.h
  include/binman_sym.h
  include/bitfield.h
  include/blk.h
+ include/blkmap.h
  include/bloblist.h
  include/bmp_layout.h
  include/board_f.h
@@ -1634,22 +1741,34 @@ Files-Included:
  include/btrfs.h
  include/button.h
  include/bzlib.h
+ include/capitalization.h
  include/charset.h
  include/cli.h
  include/cli_hush.h
+ include/clk/*
  include/clk-uclass.h
  include/clk.h
  include/clock_legacy.h
  include/command.h
  include/compiler.h
+ include/config_distro_bootcmd.h
  include/config_fallbacks.h
  include/configs/anbernic-rgxx3-rk3566.h
  include/configs/rk3568_common.h
  include/configs/rockchip-common.h
+ include/configs/sun50i.h
+ include/configs/sunxi-common.h
  include/console.h
+ include/cp1250.h
+ include/cp437.h
  include/cpu.h
  include/cpu_func.h
  include/crypt.h
+ include/crypto/mscode.h
+ include/crypto/pkcs7.h
+ include/crypto/pkcs7_parser.h
+ include/crypto/public_key.h
+ include/crypto/x509_parser.h
  include/ctype.h
  include/cyclic.h
  include/debug_uart.h
@@ -1688,8 +1807,14 @@ Files-Included:
  include/edid.h
  include/efi.h
  include/efi_api.h
+ include/efi_config.h
  include/efi_device_path.h
+ include/efi_driver.h
+ include/efi_dt_fixup.h
+ include/efi_load_initrd.h
  include/efi_loader.h
+ include/efi_rng.h
+ include/efi_variable.h
  include/elf.h
  include/env.h
  include/env_attr.h
@@ -1699,6 +1824,7 @@ Files-Included:
  include/env_internal.h
  include/erofs.h
  include/errno.h
+ include/eth_phy.h
  include/event.h
  include/event_internal.h
  include/exfat.h
@@ -1727,6 +1853,7 @@ Files-Included:
  include/host_arch.h
  include/hw_sha.h
  include/i2c.h
+ include/ide.h
  include/image-sparse.h
  include/image.h
  include/imx8image.h
@@ -1734,6 +1861,7 @@ Files-Included:
  include/imximage.h
  include/init.h
  include/initcall.h
+ include/input.h
  include/iommu.h
  include/iomux.h
  include/iotrace.h
@@ -1742,11 +1870,14 @@ Files-Included:
  include/jffs2/jffs2.h
  include/jffs2/load_kernel.h
  include/key_matrix.h
+ include/keyboard.h
+ include/keys/*
  include/kgdb.h
  include/led.h
  include/limits.h
  include/linker_lists.h
  include/linux/arm-smccc.h
+ include/linux/bch.h
  include/linux/bitfield.h
  include/linux/bitops.h
  include/linux/bug.h
@@ -1794,6 +1925,7 @@ Files-Included:
  include/linux/mtd/partitions.h
  include/linux/mtd/spi-nor.h
  include/linux/mtd/ubi.h
+ include/linux/oid_registry.h
  include/linux/poison.h
  include/linux/posix_types.h
  include/linux/printk.h
@@ -1808,6 +1940,11 @@ Files-Included:
  include/linux/time.h
  include/linux/typecheck.h
  include/linux/types.h
+ include/linux/usb/ch9.h
+ include/linux/usb/gadget.h
+ include/linux/usb/otg.h
+ include/linux/usb/phy.h
+ include/linux/utf.h
  include/linux/zstd.h
  include/linux/zstd_errors.h
  include/linux/zstd_lib.h
@@ -1829,11 +1966,23 @@ Files-Included:
  include/mtd.h
  include/mux.h
  include/nand.h
+ include/ndisc.h
+ include/net/fastboot_tcp.h
+ include/net/fastboot_udp.h
+ include/net/ncsi.h
+ include/net/pcap.h
+ include/net/sntp.h
+ include/net/tcp.h
+ include/net/tftp.h
+ include/net/udp.h
+ include/net/wget.h
  include/net-common.h
  include/net-legacy.h
  include/net.h
  include/net6.h
  include/ns16550.h
+ include/nvme.h
+ include/nvmem.h
  include/of_live.h
  include/onenand_uboot.h
  include/os.h
@@ -1845,6 +1994,7 @@ Files-Included:
  include/pci_ids.h
  include/pe.h
  include/phy-mipi-dphy.h
+ include/phy-sun4i-usb.h
  include/phy.h
  include/phy_interface.h
  include/phys2bus.h
@@ -1897,11 +2047,14 @@ Files-Included:
  include/stdio_dev.h
  include/stdlib.h
  include/string.h
+ include/sunxi_gpio.h
  include/sunxi_image.h
+ include/sy8106a.h
  include/syscon.h
  include/sysinfo.h
  include/sysreset.h
  include/system-constants.h
+ include/tables_csum.h
  include/tee/optee.h
  include/test/test.h
  include/time.h
@@ -1933,6 +2086,8 @@ Files-Included:
  include/ubifs_uboot.h
  include/uboot_aes.h
  include/upl.h
+ include/usb.h
+ include/usb_defs.h
  include/uthread.h
  include/valgrind/*
  include/vbe.h
@@ -1944,6 +2099,8 @@ Files-Included:
  include/video_font.h
  include/video_font_8x16.h
  include/video_font_data.h
+ include/virtio.h
+ include/virtio_types.h
  include/vsprintf.h
  include/vxworks.h
  include/wait_bit.h
@@ -1958,7 +2115,9 @@ Files-Included:
  lib/aes/aes-encrypt.c
  lib/alist.c
  lib/asm-offsets.c
+ lib/bch.c
  lib/binman.c
+ lib/charset.c
  lib/crc16-ccitt.c
  lib/crc16.c
  lib/crc32.c
@@ -1975,7 +2134,51 @@ Files-Included:
  lib/ecdsa/ecdsa-libcrypto.c
  lib/efi/*
  lib/efi_client/Kconfig
+ lib/efi_driver/Makefile
+ lib/efi_driver/efi_block_device.c
+ lib/efi_driver/efi_uclass.c
  lib/efi_loader/Kconfig
+ lib/efi_loader/Makefile
+ lib/efi_loader/dbginfodump.c
+ lib/efi_loader/dtbdump.c
+ lib/efi_loader/efi_bootbin.c
+ lib/efi_loader/efi_bootmgr.c
+ lib/efi_loader/efi_boottime.c
+ lib/efi_loader/efi_conformance.c
+ lib/efi_loader/efi_console.c
+ lib/efi_loader/efi_debug_support.c
+ lib/efi_loader/efi_device_path.c
+ lib/efi_loader/efi_device_path_to_text.c
+ lib/efi_loader/efi_device_path_utilities.c
+ lib/efi_loader/efi_disk.c
+ lib/efi_loader/efi_dt_fixup.c
+ lib/efi_loader/efi_fdt.c
+ lib/efi_loader/efi_file.c
+ lib/efi_loader/efi_freestanding.c
+ lib/efi_loader/efi_helper.c
+ lib/efi_loader/efi_hii.c
+ lib/efi_loader/efi_hii_config.c
+ lib/efi_loader/efi_image_loader.c
+ lib/efi_loader/efi_load_initrd.c
+ lib/efi_loader/efi_load_options.c
+ lib/efi_loader/efi_memory.c
+ lib/efi_loader/efi_net.c
+ lib/efi_loader/efi_root_node.c
+ lib/efi_loader/efi_runtime.c
+ lib/efi_loader/efi_setup.c
+ lib/efi_loader/efi_smbios.c
+ lib/efi_loader/efi_string.c
+ lib/efi_loader/efi_unicode_collation.c
+ lib/efi_loader/efi_var_common.c
+ lib/efi_loader/efi_var_file.c
+ lib/efi_loader/efi_var_mem.c
+ lib/efi_loader/efi_variable.c
+ lib/efi_loader/efi_watchdog.c
+ lib/efi_loader/elf_efi.ldsi
+ lib/efi_loader/helloworld.c
+ lib/efi_loader/initrddump.c
+ lib/efi_loader/smbiosdump.c
+ lib/efi_loader/testapp.c
  lib/efi_selftest/Kconfig
  lib/elf.c
  lib/errno.c
@@ -2035,6 +2238,7 @@ Files-Included:
  lib/sha256_common.c
  lib/sha512.c
  lib/slre.c
+ lib/smbios.c
  lib/string.c
  lib/strto.c
  lib/tables_csum.c
@@ -2057,7 +2261,26 @@ Files-Included:
  lib/zlib/zutil.h
  net/Kconfig
  net/Makefile
+ net/arp.c
+ net/arp.h
+ net/bootp.c
+ net/bootp.h
+ net/cdp.h
+ net/dhcpv6.h
+ net/eth-uclass.c
+ net/eth_bootdev.c
+ net/eth_common.c
+ net/eth_internal.h
+ net/link_local.h
  net/lwip/Kconfig
+ net/net-common.c
+ net/net.c
+ net/net_rand.h
+ net/nfs.h
+ net/ping.c
+ net/ping.h
+ net/rarp.h
+ net/tftp.c
  scripts/Kbuild.include
  scripts/Kbuild.uboot
  scripts/Kconfig.include
@@ -2172,6 +2395,7 @@ Files-Included:
  tools/dtoc/fdt_util.py
  tools/dumpimage.c
  tools/dumpimage.h
+ tools/eficapsule.h
  tools/fdt_add_pubkey.c
  tools/fdt_host.h
  tools/fdtgrep.c
@@ -2182,6 +2406,8 @@ Files-Included:
  tools/fit_info.c
  tools/fwumdata_src/Kconfig
  tools/fwumdata_src/fwumdata.mk
+ tools/gen_eth_addr.c
+ tools/gen_ethaddr_crc.c
  tools/gpheader.h
  tools/gpimage-common.c
  tools/gpimage.c
@@ -2198,9 +2424,11 @@ Files-Included:
  tools/libfdt/*
  tools/logos/denx.bmp
  tools/lpc32xximage.c
+ tools/mkeficapsule.c
  tools/mkenvimage.c
  tools/mkimage.c
  tools/mkimage.h
+ tools/mksunxiboot.c
  tools/mtk_image.c
  tools/mtk_image.h
  tools/mtk_nand_headers.c
@@ -2230,6 +2458,7 @@ Files-Included:
  tools/socfpgaimage.c
  tools/spl_size_limit.c
  tools/stm32image.c
+ tools/sunxi-spl-image-builder.c
  tools/sunxi_egon.c
  tools/sunxi_toc0.c
  tools/u_boot_pylib/LICENSE
@@ -2250,7 +2479,7 @@ Files-Included:
 
 Files: *
 Copyright: 1991-1992 Linus Torvalds
- 1994, 2000 Neil Russell
+ 1994-1995, 2000 Neil Russell
  1995-2002 Russell King
  1996-2005 Markus F.X.J. Oberhumer <markus@oberhumer.com>
  1998 David S. Miller
@@ -2261,11 +2490,16 @@ Copyright: 1991-1992 Linus Torvalds
  1999 Walt Drummond <drummond@valinux.com>
  2000 ABATRON AG
  2000-2010 David Woodhouse <dwmw2@infradead.org> et al
+ 2000-2001 DENX Software Engineering, Wolfgang Denk, wd@denx.de
  2000 Nicolas Pitre <nico@fluxnic.net>
+ 2000 Paolo Scaffardi
  2000 Rob Taylor, Flying Pig Systems
+ 2000 Roland Borde
  2000-2009 Wolfgang Denk, DENX Software Engineering, wd@denx.de
+ 2000-2004 Wolfgang Denk, wd@denx.de
  2001 Jeff Garzik <jgarzik@pobox.com>
  2001, 2008 Sun Microsystems
+ 2002-2004 David Brownell
  2002 Intel
  2002 Kai Germaschewski <kai.germaschewski@gmx.de>
  2002-2005 Roman Zippel <zippel@linux-m68k.org>
@@ -2287,20 +2521,26 @@ Copyright: 1991-1992 Linus Torvalds
  2009 Detlev Zundel, DENX Software Engineering GmbH
  2010, 2012, 2015-2016 Google Inc.
  2010 Guennadi Liakhovetski <g.liakhovetski@gmx.de>
+ 2011 Comelit Group SpA
+ 2011 Parrot S.A
  2012-2013, 2016 NVIDIA Corporation
  2012-2013, 2015 Samsung Electronics, Co., Ltd.
  2012-2013 Texas Instruments
  2012-2014 The Linux Foundation
- 2013 ARM Ltd
+ 2013, 2022 Arm Ltd.
  2013 Jagannadha Sutradharudu Teki, Xilinx Inc.
  2014 Felix Fietkau <nbd@nbd.name>
  2014 Linaro Ltd.
  2014 Rockchip Inc.
  2014, 2018 STMicroelectronics
  2015 Joe Hershberger <joe.hershberger@ni.com>
- 2015 Linaro Limited
+ 2015, 2018, 2021 Linaro Limited
  2015 National Instruments
+ 2016 Free Electrons
+ 2016 NextThing Co.
+ 2017 Duncan Hare
  2017 Heiko Stuebner <heiko@sntech.de>
+ 2017 Icenowy Zheng <icenowy@aosc.xyz>
  2017-2019, 2021 Rockchip Electronics Co. Ltd.
  2017 Theobroma Systems Design und Consulting GmbH
  2018 Alexander Graf <agraf@suse.de>
@@ -2311,9 +2551,12 @@ Copyright: 1991-1992 Linus Torvalds
  2019-2020 Fuzhou Rockchip Electronics Co., Ltd
  2019, 2021-2022, 2024 Google LLC
  2019 Jacek Anaszewski <jacek.anaszewski@gmail.com>
+ 2019 Ramon Fried <rfried.dev@gmail.com>
  2019 Texas Instruments Incorporated - https://www.ti.com
  2020 Bootlin
  2020 EPAM Systems Inc.
+ 2020 Heinrich Schuchardt <xypron.glpk@gmx.de>
+ 2020 Linaro Limited, Author: AKASHI Takahiro
  2020 Pavel Machek <pavel@ucw.cz>
  2020 Sean Anderson <seanga2@gmail.com>
  2022-2023 Arm Limited and/or its affiliates <open-source-office@arm.com>
@@ -2334,6 +2577,7 @@ Files: Makefile
  arch/arm/cpu/armv8/cpu.c
  arch/arm/cpu/armv8/exception_level.c
  arch/arm/cpu/armv8/exceptions.S
+ arch/arm/cpu/armv8/fel_utils.S
  arch/arm/cpu/armv8/fwcall.c
  arch/arm/cpu/armv8/generic_timer.c
  arch/arm/cpu/armv8/start.S
@@ -2352,6 +2596,29 @@ Files: Makefile
  arch/arm/include/asm/arch-rockchip/pwm.h
  arch/arm/include/asm/arch-rockchip/sdram.h
  arch/arm/include/asm/arch-rockchip/timer.h
+ arch/arm/include/asm/arch-sunxi/boot0.h
+ arch/arm/include/asm/arch-sunxi/clock.h
+ arch/arm/include/asm/arch-sunxi/clock_sun50i_h6.h
+ arch/arm/include/asm/arch-sunxi/cpu.h
+ arch/arm/include/asm/arch-sunxi/cpu_sun50i_h6.h
+ arch/arm/include/asm/arch-sunxi/display.h
+ arch/arm/include/asm/arch-sunxi/dram.h
+ arch/arm/include/asm/arch-sunxi/dram_dw_helpers.h
+ arch/arm/include/asm/arch-sunxi/dram_sun50i_h616.h
+ arch/arm/include/asm/arch-sunxi/gtbus.h
+ arch/arm/include/asm/arch-sunxi/i2c.h
+ arch/arm/include/asm/arch-sunxi/mmc.h
+ arch/arm/include/asm/arch-sunxi/p2wi.h
+ arch/arm/include/asm/arch-sunxi/pmic_bus.h
+ arch/arm/include/asm/arch-sunxi/prcm.h
+ arch/arm/include/asm/arch-sunxi/prcm_sun50i.h
+ arch/arm/include/asm/arch-sunxi/rsb.h
+ arch/arm/include/asm/arch-sunxi/serial.h
+ arch/arm/include/asm/arch-sunxi/spl.h
+ arch/arm/include/asm/arch-sunxi/sys_proto.h
+ arch/arm/include/asm/arch-sunxi/timer.h
+ arch/arm/include/asm/arch-sunxi/tzpc.h
+ arch/arm/include/asm/arch-sunxi/watchdog.h
  arch/arm/include/asm/armv8/mmu.h
  arch/arm/include/asm/armv8/sec_firmware.h
  arch/arm/include/asm/barriers.h
@@ -2378,6 +2645,7 @@ Files: Makefile
  arch/arm/lib/interrupts_64.c
  arch/arm/lib/psci-dt.c
  arch/arm/lib/relocate_64.S
+ arch/arm/lib/reset.c
  arch/arm/lib/sections.c
  arch/arm/lib/setjmp_aarch64.S
  arch/arm/lib/spl.c
@@ -2420,6 +2688,16 @@ Files: Makefile
  arch/arm/mach-rockchip/spl.c
  arch/arm/mach-rockchip/spl_common.c
  arch/arm/mach-sc5xx/Kconfig
+ arch/arm/mach-sunxi/Makefile
+ arch/arm/mach-sunxi/board.c
+ arch/arm/mach-sunxi/clock.c
+ arch/arm/mach-sunxi/clock_sun50i_h6.c
+ arch/arm/mach-sunxi/cpu_info.c
+ arch/arm/mach-sunxi/dram_dw_helpers.c
+ arch/arm/mach-sunxi/dram_helpers.c
+ arch/arm/mach-sunxi/dram_sun50i_h616.c
+ arch/arm/mach-sunxi/dram_timings/h616_lpddr4_2133.c
+ arch/arm/mach-sunxi/pmic_bus.c
  arch/arm/mach-versal/Kconfig
  arch/riscv/cpu/cv1800b/Kconfig
  arch/riscv/cpu/fu540/Kconfig
@@ -2469,6 +2747,8 @@ Files: Makefile
  board/renesas/rzg2l/Kconfig
  board/siemens/iot2050/Kconfig
  board/sipeed/maix/Kconfig
+ board/sunxi/Makefile
+ board/sunxi/board.c
  board/ti/am62ax/Kconfig
  board/ti/am62dx/Kconfig
  board/ti/am62px/Kconfig
@@ -2495,7 +2775,10 @@ Files: Makefile
  boot/bootm.c
  boot/bootm_os.c
  boot/bootmeth-uclass.c
+ boot/bootmeth_efi.c
+ boot/bootmeth_efi_mgr.c
  boot/bootmeth_extlinux.c
+ boot/bootmeth_pxe.c
  boot/bootmeth_script.c
  boot/bootstd-uclass.c
  boot/common_fit.c
@@ -2521,10 +2804,12 @@ Files: Makefile
  cmd/Makefile
  cmd/arm/Makefile
  cmd/bdinfo.c
+ cmd/bind.c
  cmd/blk_common.c
  cmd/blkcache.c
  cmd/boot.c
  cmd/bootdev.c
+ cmd/bootefi.c
  cmd/bootflow.c
  cmd/booti.c
  cmd/bootm.c
@@ -2534,13 +2819,17 @@ Files: Makefile
  cmd/cyclic.c
  cmd/dm.c
  cmd/echo.c
+ cmd/eficonfig.c
  cmd/exit.c
  cmd/ext2.c
  cmd/ext4.c
  cmd/fat.c
  cmd/fdt.c
+ cmd/gpio.c
  cmd/gpt.c
+ cmd/hash.c
  cmd/help.c
+ cmd/i2c.c
  cmd/itest.c
  cmd/legacy-mtd-utils.c
  cmd/legacy-mtd-utils.h
@@ -2548,21 +2837,29 @@ Files: Makefile
  cmd/load.c
  cmd/lzmadec.c
  cmd/mem.c
+ cmd/mii.c
  cmd/mmc.c
+ cmd/net-common.c
+ cmd/net.c
  cmd/nvedit.c
  cmd/panic.c
  cmd/part.c
  cmd/pinmux.c
+ cmd/printf.h
  cmd/pwm.c
+ cmd/pxe.c
+ cmd/setexpr.c
  cmd/sf.c
  cmd/sleep.c
  cmd/source.c
+ cmd/sysboot.c
  cmd/test.c
  cmd/unlz4.c
  cmd/unzip.c
  cmd/vbe.c
  cmd/version.c
  cmd/video.c
+ cmd/wdt.c
  cmd/ximg.c
  common/Makefile
  common/autoboot.c
@@ -2586,6 +2883,7 @@ Files: Makefile
  common/memsize.c
  common/memtop.c
  common/menu.c
+ common/miiphyutil.c
  common/s_record.c
  common/spl/Makefile
  common/spl/spl.c
@@ -2593,6 +2891,7 @@ Files: Makefile
  common/spl/spl_mmc.c
  common/splash.c
  common/stdio.c
+ common/usb.c
  common/version.c
  config.mk
  disk/Makefile
@@ -2610,6 +2909,7 @@ Files: Makefile
  drivers/axi/Makefile
  drivers/block/Makefile
  drivers/block/blk-uclass.c
+ drivers/block/blk_legacy.c
  drivers/block/blkcache.c
  drivers/clk/Makefile
  drivers/clk/adi/Kconfig
@@ -2622,6 +2922,8 @@ Files: Makefile
  drivers/clk/sophgo/Kconfig
  drivers/clk/spacemit/Kconfig
  drivers/clk/starfive/Kconfig
+ drivers/clk/sunxi/Makefile
+ drivers/clk/sunxi/clk_sunxi.c
  drivers/clk/thead/Kconfig
  drivers/clk/ti/Kconfig
  drivers/clk/ti/Makefile
@@ -2661,12 +2963,17 @@ Files: Makefile
  drivers/gpio/Makefile
  drivers/gpio/gpio-uclass.c
  drivers/gpio/rk_gpio.c
+ drivers/gpio/sunxi_gpio.c
  drivers/i2c/Makefile
  drivers/i2c/acpi_i2c.h
  drivers/i2c/i2c-uclass.c
+ drivers/i2c/i2c_core.c
+ drivers/i2c/mvtwsi.c
  drivers/i2c/rk_i2c.c
  drivers/input/Makefile
+ drivers/input/input.c
  drivers/input/key_matrix.c
+ drivers/input/keyboard-uclass.c
  drivers/iommu/Makefile
  drivers/misc/Makefile
  drivers/misc/misc-uclass.c
@@ -2675,12 +2982,15 @@ Files: Makefile
  drivers/mmc/mmc-uclass.c
  drivers/mmc/mmc.c
  drivers/mmc/mmc_bootdev.c
+ drivers/mmc/mmc_legacy.c
  drivers/mmc/mmc_private.h
  drivers/mmc/mmc_write.c
  drivers/mmc/rockchip_dw_mmc.c
  drivers/mmc/rockchip_sdhci.c
  drivers/mmc/rpmb.c
  drivers/mmc/sdhci.c
+ drivers/mmc/sunxi_mmc.c
+ drivers/mmc/sunxi_mmc.h
  drivers/mtd/Makefile
  drivers/mtd/mtd_uboot.c
  drivers/mtd/mtdcore.c
@@ -2705,6 +3015,7 @@ Files: Makefile
  drivers/nvme/Kconfig
  drivers/phy/Makefile
  drivers/phy/allwinner/Makefile
+ drivers/phy/allwinner/phy-sun4i-usb.c
  drivers/phy/marvell/Makefile
  drivers/phy/phy-uclass.c
  drivers/phy/rockchip/Makefile
@@ -2717,7 +3028,9 @@ Files: Makefile
  drivers/pinctrl/rockchip/pinctrl-rockchip-core.c
  drivers/pinctrl/rockchip/pinctrl-rockchip.h
  drivers/power/Makefile
+ drivers/power/axp_spl.c
  drivers/power/pmic/Makefile
+ drivers/power/pmic/axp.c
  drivers/power/pmic/fan53555.c
  drivers/power/pmic/pmic-uclass.c
  drivers/power/pmic/rk8xx.c
@@ -2747,6 +3060,8 @@ Files: Makefile
  drivers/scsi/Makefile
  drivers/serial/Makefile
  drivers/serial/serial-uclass.c
+ drivers/serial/serial.c
+ drivers/serial/serial_ns16550.c
  drivers/smem/Makefile
  drivers/soc/Makefile
  drivers/soc/samsung/Kconfig
@@ -2758,14 +3073,20 @@ Files: Makefile
  drivers/spmi/Makefile
  drivers/sysreset/Makefile
  drivers/sysreset/sysreset-uclass.c
+ drivers/sysreset/sysreset_watchdog.c
  drivers/thermal/Makefile
  drivers/usb/common/Makefile
+ drivers/usb/common/common.c
  drivers/usb/dwc3/Makefile
  drivers/usb/emul/Makefile
  drivers/usb/eth/Makefile
  drivers/usb/gadget/Makefile
+ drivers/usb/gadget/config.c
+ drivers/usb/gadget/epautoconf.c
  drivers/usb/gadget/udc/Makefile
+ drivers/usb/gadget/udc/udc-uclass.c
  drivers/usb/host/Makefile
+ drivers/usb/host/usb-uclass.c
  drivers/usb/musb-new/Makefile
  drivers/usb/phy/Kconfig
  drivers/usb/phy/Makefile
@@ -2797,6 +3118,9 @@ Files: Makefile
  drivers/video/video_bmp.c
  drivers/virtio/Kconfig
  drivers/watchdog/Makefile
+ drivers/watchdog/designware_wdt.c
+ drivers/watchdog/sunxi_wdt.c
+ drivers/watchdog/wdt-uclass.c
  dts/Makefile
  dts/upstream/include/dt-bindings/pinctrl/rockchip.h
  dts/upstream/src/arm64/Makefile
@@ -2805,6 +3129,7 @@ Files: Makefile
  env/callback.c
  env/common.c
  env/env.c
+ env/fat.c
  env/flags.c
  env/nowhere.c
  examples/Makefile
@@ -2831,10 +3156,18 @@ Files: Makefile
  include/asm-generic/sections.h
  include/asm-generic/u-boot.h
  include/autoboot.h
+ include/axp152.h
+ include/axp209.h
+ include/axp221.h
+ include/axp305.h
+ include/axp809.h
+ include/axp818.h
+ include/axp_pmic.h
  include/backlight.h
  include/binman_sym.h
  include/bitfield.h
  include/blk.h
+ include/blkmap.h
  include/bmp_layout.h
  include/board_f.h
  include/boot_fit.h
@@ -2854,15 +3187,26 @@ Files: Makefile
  include/cli_hush.h
  include/clk-uclass.h
  include/clk.h
+ include/clk/sunxi.h
  include/clock_legacy.h
  include/command.h
+ include/config_distro_bootcmd.h
  include/configs/anbernic-rgxx3-rk3566.h
  include/configs/rk3568_common.h
  include/configs/rockchip-common.h
+ include/configs/sun50i.h
+ include/configs/sunxi-common.h
  include/console.h
+ include/cp1250.h
+ include/cp437.h
  include/cpu.h
  include/cpu_func.h
  include/crypt.h
+ include/crypto/mscode.h
+ include/crypto/pkcs7.h
+ include/crypto/pkcs7_parser.h
+ include/crypto/public_key.h
+ include/crypto/x509_parser.h
  include/cyclic.h
  include/debug_uart.h
  include/display.h
@@ -2897,8 +3241,14 @@ Files: Makefile
  include/dt-structs.h
  include/dwmmc.h
  include/edid.h
+ include/efi_config.h
  include/efi_device_path.h
+ include/efi_driver.h
+ include/efi_dt_fixup.h
+ include/efi_load_initrd.h
  include/efi_loader.h
+ include/efi_rng.h
+ include/efi_variable.h
  include/env.h
  include/env_attr.h
  include/env_callback.h
@@ -2906,6 +3256,7 @@ Files: Makefile
  include/env_flags.h
  include/env_internal.h
  include/errno.h
+ include/eth_phy.h
  include/event.h
  include/event_internal.h
  include/expo.h
@@ -2926,6 +3277,7 @@ Files: Makefile
  include/host_arch.h
  include/hw_sha.h
  include/i2c.h
+ include/ide.h
  include/image-sparse.h
  include/image.h
  include/imx8image.h
@@ -2933,11 +3285,13 @@ Files: Makefile
  include/imximage.h
  include/init.h
  include/initcall.h
+ include/input.h
  include/iomux.h
  include/iotrace.h
  include/irq_func.h
  include/jffs2/load_kernel.h
  include/key_matrix.h
+ include/keys/asymmetric-type.h
  include/led.h
  include/limits.h
  include/linker_lists.h
@@ -2948,7 +3302,9 @@ Files: Makefile
  include/linux/log2.h
  include/linux/mtd/mtd.h
  include/linux/mtd/ubi.h
+ include/linux/oid_registry.h
  include/linux/rbtree.h
+ include/linux/usb/otg.h
  include/lmb.h
  include/log.h
  include/lzma/LzmaDec.h
@@ -2965,8 +3321,14 @@ Files: Makefile
  include/mtd/mtd-abi.h
  include/mtd/ubi-user.h
  include/mux.h
+ include/ndisc.h
  include/net-common.h
+ include/net/ncsi.h
+ include/net/sntp.h
+ include/net/udp.h
  include/net6.h
+ include/nvme.h
+ include/nvmem.h
  include/of_live.h
  include/os.h
  include/panel.h
@@ -2975,6 +3337,7 @@ Files: Makefile
  include/part_efi.h
  include/pci.h
  include/pe.h
+ include/phy-sun4i-usb.h
  include/phy.h
  include/phy_interface.h
  include/phys2bus.h
@@ -3014,11 +3377,14 @@ Files: Makefile
  include/stdint.h
  include/stdio_dev.h
  include/stdlib.h
+ include/sunxi_gpio.h
  include/sunxi_image.h
+ include/sy8106a.h
  include/syscon.h
  include/sysinfo.h
  include/sysreset.h
  include/system-constants.h
+ include/tables_csum.h
  include/test/test.h
  include/time.h
  include/timer.h
@@ -3042,6 +3408,8 @@ Files: Makefile
  include/ubifs_uboot.h
  include/uboot_aes.h
  include/upl.h
+ include/usb.h
+ include/usb_defs.h
  include/uthread.h
  include/vbe.h
  include/version.h
@@ -3051,6 +3419,7 @@ Files: Makefile
  include/video_font.h
  include/video_font_8x16.h
  include/video_font_data.h
+ include/virtio.h
  include/vsprintf.h
  include/vxworks.h
  include/wait_bit.h
@@ -3062,6 +3431,7 @@ Files: Makefile
  lib/aes/aes-encrypt.c
  lib/alist.c
  lib/asm-offsets.c
+ lib/charset.c
  lib/crc8.c
  lib/crypto/Makefile
  lib/ctype.c
@@ -3069,6 +3439,47 @@ Files: Makefile
  lib/display_options.c
  lib/ecdsa/ecdsa-libcrypto.c
  lib/efi/Kconfig
+ lib/efi_driver/Makefile
+ lib/efi_driver/efi_block_device.c
+ lib/efi_driver/efi_uclass.c
+ lib/efi_loader/Makefile
+ lib/efi_loader/dbginfodump.c
+ lib/efi_loader/dtbdump.c
+ lib/efi_loader/efi_bootbin.c
+ lib/efi_loader/efi_bootmgr.c
+ lib/efi_loader/efi_boottime.c
+ lib/efi_loader/efi_console.c
+ lib/efi_loader/efi_debug_support.c
+ lib/efi_loader/efi_device_path.c
+ lib/efi_loader/efi_device_path_to_text.c
+ lib/efi_loader/efi_device_path_utilities.c
+ lib/efi_loader/efi_disk.c
+ lib/efi_loader/efi_dt_fixup.c
+ lib/efi_loader/efi_fdt.c
+ lib/efi_loader/efi_file.c
+ lib/efi_loader/efi_freestanding.c
+ lib/efi_loader/efi_helper.c
+ lib/efi_loader/efi_hii.c
+ lib/efi_loader/efi_hii_config.c
+ lib/efi_loader/efi_image_loader.c
+ lib/efi_loader/efi_load_initrd.c
+ lib/efi_loader/efi_load_options.c
+ lib/efi_loader/efi_memory.c
+ lib/efi_loader/efi_net.c
+ lib/efi_loader/efi_root_node.c
+ lib/efi_loader/efi_runtime.c
+ lib/efi_loader/efi_setup.c
+ lib/efi_loader/efi_smbios.c
+ lib/efi_loader/efi_string.c
+ lib/efi_loader/efi_unicode_collation.c
+ lib/efi_loader/efi_var_file.c
+ lib/efi_loader/efi_var_mem.c
+ lib/efi_loader/efi_variable.c
+ lib/efi_loader/efi_watchdog.c
+ lib/efi_loader/helloworld.c
+ lib/efi_loader/initrddump.c
+ lib/efi_loader/smbiosdump.c
+ lib/efi_loader/testapp.c
  lib/errno_str.c
  lib/fdt-libcrypto.c
  lib/fdtdec.c
@@ -3093,11 +3504,20 @@ Files: Makefile
  lib/sha256.c
  lib/sha256_common.c
  lib/sha512.c
+ lib/smbios.c
  lib/tables_csum.c
  lib/time.c
  lib/uuid.c
  lib/zlib/Makefile
  net/Makefile
+ net/dhcpv6.h
+ net/eth-uclass.c
+ net/eth_bootdev.c
+ net/eth_common.c
+ net/eth_internal.h
+ net/link_local.h
+ net/nfs.h
+ net/rarp.h
  scripts/Makefile.dts
  scripts/Makefile.xpl
  scripts/dtc-version.sh
@@ -3167,6 +3587,8 @@ Files: Makefile
  tools/fit_image.c
  tools/fit_info.c
  tools/fwumdata_src/fwumdata.mk
+ tools/gen_eth_addr.c
+ tools/gen_ethaddr_crc.c
  tools/gpheader.h
  tools/gpimage-common.c
  tools/gpimage.c
@@ -3183,6 +3605,7 @@ Files: Makefile
  tools/mkenvimage.c
  tools/mkimage.c
  tools/mkimage.h
+ tools/mksunxiboot.c
  tools/mtk_image.c
  tools/mtk_image.h
  tools/mtk_nand_headers.c
@@ -3221,21 +3644,27 @@ Files: Makefile
  tools/zynqmpbif.c
  tools/zynqmpimage.c
  tools/zynqmpimage.h
-Copyright: 1991-1992 Linus Torvalds
+Copyright: 1991-1992, 1999 Linus Torvalds
  1992, 1997, 2003-2004 Free Software Foundation, Inc.
  1992 Simon Glass
  1994, 2000 Neil Russell
  1996-2005 Paul Mackerras
  1999 Andrea Arcangeli <andrea@suse.de>
+ 1999 Andreas Gal
  1999-2010 David Woodhouse <dwmw2@infradead.org>
  1999-2010 David Woodhouse <dwmw2@infradead.org> et al
+ 1999 Gregory P. Smith
  1999-2005 Igor Pavlov
+ 1999-2001 Johannes Erdfelt
  2000-2009, 2014, 2019 DENX Software Engineering
  2000 Paolo Scaffardi
  2000-2001 Paolo Scaffardi, AIRVENT SAM s.p.a - RIMINI(ITALY), arsenio@tin.it
+ 2000 Randy Dunlap
+ 2000 Rob Taylor, Flying Pig Systems. robt@flyingpig.com
  2000 Roland Borde
- 2000-2013 Wolfgang Denk, DENX Software Engineering, wd@denx.de
+ 2000-2015 Wolfgang Denk, DENX Software Engineering, wd@denx.de
  2000-2002 Wolfgang Denk, wd@denx.de
+ 2000 Yggdrasil Computing, Inc.
  2001-2003 Christophe Devine
  2001 Denis Peter, MPL AG Switzerland
  2001 Denis Peter, MPL AG Switzerland, d.peter@mpl.ch
@@ -3244,6 +3673,7 @@ Copyright: 1991-1992 Linus Torvalds
  2001 Erik Theisen, Wave 7 Optics, etheisen@mindspring.com
  2001, 2007 Gerald Van Baren, Custom IDEAS, vanbaren@cideas.com
  2001, 2003 Kyle Harris, kharris@nexus-tech.net
+ 2001 Murray Jensen <Murray.Jensen@cmst.csiro.au>
  2001 Peter Bergner
  2001 Peter Bergner, IBM Corp.
  2001 Raymond Lo, lo@routefree.com
@@ -3253,25 +3683,30 @@ Copyright: 1991-1992 Linus Torvalds
  2002 Gary Jennejohn, DENX Software Engineering, <garyj@denx.de>
  2002 Rich Ireland, Enterasys Networks, rireland@enterasys.com
  2002 Richard Jones, rjones@nexus-tech.net
+ 2003 Arthur van Hoff
+ 2003-2004 David Brownell
  2003 Kai-Uwe Bloem, Auerswald GmbH & Co KG, <linux-development@auerswald.de>
  2003 Kyle McMartin <kyle@debian.org>
  2003 Pavel Bartusek, Sysgo Real-Time Solutions AG, pba@sysgo.de
  2003-2004 Sysgo AG, <www.elinos.com>, Pavel Bartusek <pba@sysgo.com>
  2003-2004 Sysgo Real-Time Solutions, AG <www.elinos.com>
  2003 Tait Electronics Limited, Christchurch, New Zealand
+ 2004 DAVE Srl
  2004 DENX Software Engineering, Wolfgang Denk, wd@denx.de
  2004 esd gmbh <www.esd-electronics.com>
- 2005-2007, 2009, 2022, 2024 Analog Devices, Inc.
+ 2004-2005 Masami Komiya <mkomiya@sonare.it>
+ 2004, 2008 Texas Insturments
+ 2005-2011, 2022, 2024 Analog Devices, Inc.
  2005, 2007 David Gibson <dwg@au1.ibm.com>, IBM Corporation
  2005 JinHua Luo, GuangDong Linux Center, <luo.jinhua@gd-linux.com>
  2005-2007, 2011-2012, 2014-2015 samsung electronics
+ 2006-2013 Allwinner Technology Co., Ltd. <www.allwinnertech.com>
  2006 International Business Machines Corp.
  2006-2008 Nokia Corporation
  2006 Red Hat UK Limited
- 2006 Red Hat, Inc.
+ 2006, 2012, 2014 Red Hat, Inc.
  2006 SUSE Linux Products GmbH
  2006 Tejun Heo <teheo@suse.de>
- 2007-2011 Allwinner Technology Co., Ltd. <www.allwinnertech.com>
  2007-2009 Industrie Dial Face S.p.A
  2007-2008 Jon Loeliger, Freescale Semiconductor, Inc.
  2007 OpenMoko, Inc.
@@ -3286,20 +3721,21 @@ Copyright: 1991-1992 Linus Torvalds
  2008-2014 Rockchip Electronics
  2008 RuggedCom, Inc.
  2008-2009, 2012 Stefan Roese, DENX Software Engineering, sr@denx.de
- 2008 Texas Insturments
  2008-2009 Windriver, <www.windriver.com>
  2009 Benjamin Herrenschmidt, IBM Corp
  2009 Dirk Behme, dirk.behme@googlemail.com
  2009, 2013, 2020 Heiko Schocher <hs@denx.de>
  2009 Jean-Christophe PLAGNIOL-VILLARD <plagnioj@jcrosoft.com>
  2009 Sergey Kubushyn <ksi@koi8.net>
+ 2009 Sergey Kubushyn, himself, ksi@koi8.net
  2009, 2011 Stefano Babic, DENX Software Engineering, sbabic@denx.de
  2009 Wind River Systems, Inc.
+ 2010 Albert Aribaud
  2010-2011 Calxeda, Inc.
  2010-2011 Jeremy Kerr <jeremy.kerr@canonical.com>
  2010 Linaro LTD, www.linaro.org
  2010 Michael Zaidman, Kodak, michael.zaidman@kodak.com
- 2010-2011 NVIDIA Corporation <www.nvidia.com>
+ 2010-2011, 2014 NVIDIA Corporation <www.nvidia.com>
  2010 Petr Stetiar <ynezz@true.cz>
  2010 Reinhard Meyer, EMK Elektronik
  2010-2012 Texas Instruments, <www.ti.com>
@@ -3309,7 +3745,7 @@ Copyright: 1991-1992 Linus Torvalds
  2011 Daniel Schwierzeck, daniel.schwierzeck@googlemail.com
  2011 Free Electrons
  2011 Graeme Russ, <graeme.russ@gmail.com>
- 2011, 2014 Heiko Schocher, DENX Software Engineering, hs@denx.de
+ 2011-2012, 2014 Heiko Schocher, DENX Software Engineering, hs@denx.de
  2011 Jana Rapava <fermata7@gmail.com>
  2011-2012 Joe Hershberger, National Instruments, joe.hershberger@ni.com
  2011-2012 Linaro Ltd <mturquette@linaro.org>
@@ -3319,8 +3755,11 @@ Copyright: 1991-1992 Linus Torvalds
  2011-2012, 2015, 2017-2025 Texas Instruments Incorporated - https://www.ti.com/
  2011-2012 The Chromium Authors
  2011-2014 The Chromium OS Authors
+ 2011 Tigris Elektronik GmbH
  2012-2013 Albert ARIBAUD <albert.u.boot@aribaud.net>
  2012-2019, 2021 Google, Inc.
+ 2012 Henrik Nordstrom
+ 2012-2013 Henrik Nordstrom <henrik@henriknordstrom.net>
  2012-2013 Marek Vasut <marex@denx.de>
  2012 Michael Walle
  2012, 2014, 2016, 2019 NVIDIA CORPORATION
@@ -3328,24 +3767,31 @@ Copyright: 1991-1992 Linus Torvalds
  2012 Pavel Herrmann <morpheus.ibis@gmail.com>
  2012 rockchips
  2013 Allied Telesis Labs NZ
+ 2013-2025 Altera Corporation <www.altera.com>
  2013-2015 Andreas Bießmann <andreas@biessmann.org>
  2013 Andreas Oetken
  2013 Boundary Devices <info@boundarydevices.com>
  2013-2014 Broadcom Corporation
+ 2013 Carlo Caione
  2013 David Feng <fenghua@phytium.com.cn>
  2013 Guilherme Maciel Ferreira <guilherme.maciel.ferreira@gmail.com>
  2013 Guntermann & Drunck GmbH
  2013 Jagannadha Sutradharudu Teki, Xilinx Inc.
+ 2013 Luke Kenneth Casson Leighton <lkcl@lkcl.net>
  2013 Masahiro Yamada <yamada.m@jp.panasonic.com>
  2013 MundoReader S.L.
+ 2013 Oliver Schinagl <oliver@schinagl.nl>
  2013 Patrice Bouchand <pbfwdlist_gmail_com>
  2013 Samsung Electronics Co., Ltd.
  2013 Thomas Petazzoni
- 2014-2025 Altera Corporation <www.altera.com>
+ 2013 Wolfgang Denk <wd@denx.de>
  2014-2015, 2017-2018 Bin Meng <bmeng.cn@gmail.com>
  2014 Cavium Inc.
  2014 Charles Manning <cdhmanning@gmail.com>
+ 2014-2016 Chen-Yu Tsai <wens@csie.org>
+ 2014-2015 Hans de Goede <hdegoede@redhat.com>
  2014 Linaro, Ltd.
+ 2014 Roman Byshko <rbyshko@gmail.com>
  2014 Staubli Faverges
  2014 Texas Instruments Incorporated
  2014-2021 Tony Dinh <mibodhi@gmail.com>
@@ -3360,34 +3806,49 @@ Copyright: 1991-1992 Linus Torvalds
  2015 Nathan Rossi <nathan@nathanrossi.com>
  2015-2017, 2019-2022, 2025 Rockchip Electronics Co., Ltd.
  2015 Stephen Warren
+ 2015, 2018 Texas Instruments Incorporated - https://www.ti.com
+ 2015 Vishnu Patekar <vishnupatekar0510@gmail.com>
  2016 Alexander Graf
  2016, 2018 Alexander Graf <agraf@suse.de>
- 2016 Amarula Solutions
- 2016, 2018 Arm Ltd.
+ 2016-2018 Alexander Graf et al
+ 2016, 2018 Amarula Solutions
+ 2016-2018, 2022, 2024 Arm Ltd.
  2016 Cadence Design Systems Inc.
  2016-2017 Fuzhou Rockchip Electronics Co., Ltd
  2016 Imagination Technologies Ltd.
  2016 Jagan Teki <jagan@openedev.com>
+ 2016 Jelle van der Waa <jelle@vdwaa.nl>
  2016 Michal Simek <michal.simek@amd.com>
  2016 Nelson Integration, LLC
  2016 NXP Semiconductor, Inc.
+ 2016 Olliver Schinagl <oliver@schinagl.nl>
+ 2016 Texas Instruments Incorporated, <www.ti.com>
+ 2016-2018, 2020 Theobroma Systems Design und Consulting GmbH
  2016 Toradex, Inc.
  2016-2026 TQ-Systems GmbH <u-boot@ew.tq-group.com>
  2017 Adam Ford, Logic PD, aford173@gmail.com
  2017 Axentia Technologies AB
+ 2017-2018, 2020 Heinrich Schuchardt
+ 2017 Icenowy Zheng <icenowy@aosc.io>
  2017 Intel Corporation
+ 2017, 2019 Jagan Teki <jagan@amarulasolutions.com>
  2017 Konsulko Group Inc.
+ 2017 Leif Lindholm
  2017 Mario Six, Guntermann & Drunck GmbH, mario.six@gdsys.cc
+ 2017 NXP Semiconductors
  2017 Rob Clark
  2017 STMicroelectronics SA
  2017 Texas Instruments
- 2017-2018, 2020 Theobroma Systems Design und Consulting GmbH
  2017 Xilinx Inc.
+ 2017 Álvaro Fernández Rojas <noltari@gmail.com>
+ 2018 AKASHI Takahiro, et.al
+ 2018, 2020 AKASHI Takahiro, Linaro Limited
  2018 BayLibre, SAS
  2018 Bootlin
  2018 EETS GmbH - http://www.eets.ch/
  2018 Exceet Electronics GmbH
- 2018 Heinrich Schuchardt
+ 2018-2020, 2025 Heinrich Schuchardt <xypron.glpk@gmx.de>
+ 2018 JJ Hiblot <jjhiblot@ti.com>
  2018, 2022 MediaTek Inc.
  2018-2020 NXP
  2018-2023 Siemens AG
@@ -3397,10 +3858,10 @@ Copyright: 1991-1992 Linus Torvalds
  2019 Collabora Inc - https://www.collabora.com/
  2019 Disruptive Technologies Research AS
  2019-2025 Google LLC
- 2019 Heinrich Schuchardt <xypron.glpk@gmx.de>
+ 2019 IBM Corporation
  2019 Intel Corporation <www.intel.com>
- 2019 Jagan Teki <jagan@amarulasolutions.com>
  2019-2021, 2024-2025 Linaro Limited
+ 2019 Michael Walle <michael@walle.cc>
  2019 Microsemi Corporation
  2019 Pascal Linder <pascal.linder@edu.hefr.ch>
  2019-2020, 2023 Sean Anderson <seanga2@gmail.com>
@@ -3413,6 +3874,7 @@ Copyright: 1991-1992 Linus Torvalds
  2020 Dario Binacchi <dariobin@libero.it>
  2020 EPAM Systems Inc.
  2020 FUJITSU COMPUTERTECHNOLOGIES LIMITED
+ 2020 Jernej Skrabec <jernej.skrabec@siol.net>
  2020 Linaro
  2020-2021 Philippe Reynes <philippe.reynes@softathome.com>
  2020 Reuben Dowle <reuben.dowle@4rf.com>
@@ -3427,6 +3889,7 @@ Copyright: 1991-1992 Linus Torvalds
  2022 Broadcom Ltd
  2022, 2024 Collabora Ltd.
  2022-2023 Jason Kridner, BeagleBoard.org Foundation
+ 2022 Masahisa Kojima, Linaro Limited
  2022-2024 PHYTEC Messtechnik GmbH
  2022-2023 Robert Nelson, BeagleBoard.org Foundation
  2022 Sean Anderson <sean.anderson@seco.com>
@@ -3434,12 +3897,16 @@ Copyright: 1991-1992 Linus Torvalds
  2022 Stefan Roese <sr@denx.de>
  2022 Weidmüller Interface GmbH & Co. KG
  2022 YADRO
+ 2023 Addiva Elektronik
  2023 Chris Morgan <macromorgan@hotmail.com>
  2023 Dzmitry Sankouski <dsankouski@gmail.com>
+ 2023 Heinrich Schuchardt <heinrich.schuchardt@canonical.com>
+ 2023 Mikhail Kalashnikov <iuncuim@gmail.com>
  2023 Renesas Electronics Corporation
  2023 Starfive
  2023, 2025 Toradex
  2024 Kongyang Liu <seashell11234455@gmail.com>
+ 2025 Jernej Skrabec <jernej.skrabec@gmail.com>
  2025 Junhui Liu <junhui.liu@pigmoral.tech>
  2025 Kory Maincent <kory.maincent@bootlin.com>
  2025 Paul HENRYS <paul.henrys_ext@softathome.com>
@@ -3447,22 +3914,30 @@ Copyright: 1991-1992 Linus Torvalds
  2025 Simon Glass <sjg@chromium.org>
  2025 Svyatoslav Ryhel <clamor95@gmail.com>
  2025 Yao Zi <ziyao@disroot.org>
+ 2025 Ying-Chun Liu, Linaro Ltd. <paul.liu@linaro.org>
  Andrew McDonald <andrew@mcdonald.org.uk>
  Contributors to the U-Boot project
- Heinrich Schuchardt <heinrich.schuchardt@canonical.com>
+ David Brownell 2000 (kernel hotplug, usb_device_id)
+ Deti Fliegl 1999 (new USB architecture)
  Jean-Luc Cooke <jlcooke@certainkey.com>
+ Microsoft Corporation
  Nalin Dahyabhai <bigfun@pobox.com>
  Vaisala Oyj
 License: GPL-2.0-or-later
 
-Files: cmd/elf.c
+Files: arch/arm/lib/elf_aarch64_efi.lds
+ cmd/elf.c
+ include/net/fastboot_tcp.h
+ include/net/fastboot_udp.h
  include/tee/optee.h
+ lib/efi_loader/elf_efi.ldsi
  lib/elf.c
  tools/renesas_spkgimage.c
  tools/renesas_spkgimage.h
 Copyright: 2001 William L. Pitts
  2015-2016 Renesas Electronics Europe Ltd
  2016 Linaro Limited
+ 2016, 2023 The Android Open Source Project
  2022 Schneider Electric
 License: BSD-2-Clause
 
@@ -3470,11 +3945,14 @@ Files: common/spl/spl_atf.c
  include/atf_common.h
  include/elf.h
  include/sparse_format.h
+ include/virtio_types.h
 Copyright: 1995-1996, 2001-2002 Erik Theisen
  2010 The Android Open Source Project
  2013-2016 ARM Limited and Contributors
  2016-2017 Rockchip Electronic Co.,Ltd
  2017 Theobroma Systems Design und Consulting GmbH
+ 2018 Bin Meng <bmeng.cn@gmail.com>
+ 2018 Tuomas Tynkkynen <tuomas.tynkkynen@iki.fi>
 License: BSD-3-Clause
 
 Files: tools/u_boot_pylib/cros_subprocess.py
@@ -3501,8 +3979,15 @@ Files: dts/upstream/include/dt-bindings/ata/ahci.h
  dts/upstream/include/dt-bindings/gpio/gpio.h
  dts/upstream/include/dt-bindings/reset/rockchip,rk3506-cru.h
  dts/upstream/include/dt-bindings/soc/rockchip,vop2.h
+ dts/upstream/src/arm64/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
 Copyright: 2023-2025 Rockchip Electronics Co., Ltd.
+ 2024 Ryan Walklin <ryan@testtoast.com>
 License: GPL-2.0-only OR BSD-2-Clause
+
+Files: drivers/power/regulator/axp_regulator.c
+Copyright: 2017-2019 ARM Limited and Contributors
+ 2018-2023 Samuel Holland <samuel@sholland.org>
+License: GPL-2.0-only OR BSD-3-Clause
 
 Files: include/miiphy.h
 Copyright: 2009 Industrie Dial Face S.p.A
@@ -3547,7 +4032,8 @@ Copyright: none: Doug Lea placed the original in the public domain
  Wolfgang Denk and many others
 License: GPL-2.0-or-later AND public-domain
 
-Files: boot/fdt_region.c
+Files: arch/arm/lib/crt0_aarch64_efi.S
+ boot/fdt_region.c
  lib/lz4.c
  scripts/dtc/libfdt/Makefile.libfdt
  scripts/dtc/libfdt/fdt.c
@@ -3574,6 +4060,7 @@ Copyright: 2006, 2012 David Gibson, IBM Corporation
  2013 Freescale Semiconductor, Inc.
  2013, 2017 Google, Inc.
  2014 David Gibson <david@gibson.dropbear.id.au>
+ 2014 Linaro Ltd. <ard.biesheuvel@linaro.org>
  2016 Free Electrons
  2016 NextThing Co.
  2018 embedded brains GmbH
@@ -3598,7 +4085,17 @@ Files: arch/arm/dts/rk3566-anbernic-rg353p-u-boot.dtsi
  board/mscc/serval/Kconfig
  board/mscc/servalt/Kconfig
  board/phytec/phycore_am62ax/Kconfig
+ drivers/clk/sunxi/clk_h616.c
+ drivers/clk/sunxi/clk_h6_r.c
+ drivers/clk/sunxi/clk_sun6i_rtc.c
  drivers/pinctrl/mscc/Kconfig
+ drivers/reset/reset-sunxi.c
+ dts/upstream/include/dt-bindings/clock/sun50i-h616-ccu.h
+ dts/upstream/include/dt-bindings/clock/sun6i-rtc.h
+ dts/upstream/include/dt-bindings/reset/sun50i-h6-r-ccu.h
+ dts/upstream/include/dt-bindings/reset/sun50i-h616-ccu.h
+ dts/upstream/src/arm64/allwinner/sun50i-h616-cpu-opp.dtsi
+ dts/upstream/src/arm64/allwinner/sun50i-h616.dtsi
  dts/upstream/src/arm64/rockchip/rk3566-anbernic-rg-arc-d.dts
  dts/upstream/src/arm64/rockchip/rk3566-anbernic-rg-arc-s.dts
  dts/upstream/src/arm64/rockchip/rk3566-anbernic-rg-arc.dtsi
@@ -3618,7 +4115,14 @@ Files: arch/arm/dts/rk3566-anbernic-rg353p-u-boot.dtsi
  dts/upstream/src/arm64/rockchip/rk3568-pinctrl.dtsi
  dts/upstream/src/arm64/rockchip/rk356x-base.dtsi
  dts/upstream/src/arm64/rockchip/rockchip-pinconf.dtsi
-Copyright: 2021 Rockchip Electronics Co., Ltd.
+Copyright: 2016 Icenowy Zheng <icenowy@aosc.xyz>
+ 2017 Icenowy Zheng <icenowy@aosc.io>
+ 2018 Amarula Solutions
+ 2020 Arm Ltd.
+ 2020 Samuel Holland <samuel@sholland.org>
+ 2021 Jernej Skrabec <jernej.skrabec@siol.net>
+ 2021 Rockchip Electronics Co., Ltd.
+ 2023 Martin Botka <martin@somainline.org>
  2024 PHYTEC America LLC
 License: GPL-2.0-or-later OR MIT
 
@@ -3642,10 +4146,12 @@ Files: include/u-boot/sha1.h
 Copyright: 2003-2006 Christophe Devine
 License: LGPL-2.1-only
 
-Files: include/search.h
+Files: drivers/usb/gadget/usbstring.c
+ include/search.h
  lib/hashtable.c
  lib/tiny-printf.c
 Copyright: 1993, 1995-2000, 2002 Free Software Foundation, Inc.
+ 2003 David Brownell
  2004, 2008 Kustaa Nyholm
  2010-2013 Wolfgang Denk <wd@denx.de>
 License: LGPL-2.1-or-later
@@ -3658,6 +4164,11 @@ Files: lib/lzma/7zTypes.h
 Copyright: none: Igor Pavlov placed it in the public domain
 License: LZMA-SDK-9.22
 
+Files: arch/arm/lib/reloc_aarch64_efi.c
+Copyright: 1999 Hewlett-Packard Co.
+ 2014 Linaro Ltd. <ard.biesheuvel@linaro.org>
+License: LicenseRef-BSD-3-Clause-HP
+
 Files: Licenses/gpl-2.0.txt
  tools/u_boot_pylib/LICENSE
 Copyright: 1989, 1991 Free Software Foundation, Inc.
@@ -3666,6 +4177,11 @@ License: LicenseRef-GNU-license-document
 Files: include/jffs2/jffs2.h
 Copyright: 2001 Red Hat, Inc.
 License: RHeCos-1.1 OR GPL-2.0-only
+
+Files: include/capitalization.h
+Copyright: Unicode, Inc.
+ Wolfgang Denk and many others
+License: Unicode-DFS-2016
 
 Files: include/u-boot/zlib.h
  lib/crc32.c
@@ -3711,29 +4227,56 @@ Copyright: 2023 Chris Morgan <macromorgan@hotmail.com>
  2026 The Blueberry Pie OS Authors
 License: GPL-2.0-or-later
 
+Files: debian/patches/rgxx3-warm-reset.patch
+Copyright: 2015 Google, Inc
+ 2026 The Blueberry Pie OS Authors
+License: GPL-2.0-or-later
+
+Files: debian/patches/axp717-poweroff.patch
+Copyright: Wolfgang Denk and many others
+ 2026 The Blueberry Pie OS Authors
+License: GPL-2.0-or-later
+
+Files: debian/patches/sunxi-twi-stop.patch
+ debian/patches/sunxi-twi-reset.patch
+ debian/patches/sunxi-twi-recover.patch
+ debian/patches/mvtwsi-dm-errors.patch
+Copyright: 2010 Albert Aribaud
+ 2026 The Blueberry Pie OS Authors
+License: GPL-2.0-or-later
+
 Files: debian/build/obj/u-boot/scripts/kconfig/zconf.tab.c
+ debian/build/obj/u-boot-h700/scripts/kconfig/zconf.tab.c
  debian/build/obj/u-boot/scripts/kconfig/zconf.tab.h
+ debian/build/obj/u-boot-h700/scripts/kconfig/zconf.tab.h
 Copyright: 2002 Roman Zippel <zippel@linux-m68k.org>
  1984, 1989-1990, 2000-2015, 2018-2021 Free Software Foundation, Inc.
 License: GPL-2.0-only AND GPL-3.0-or-later with Bison-2.2 exception
 
 Files: debian/build/obj/u-boot/scripts/kconfig/zconf.lex.c
+ debian/build/obj/u-boot-h700/scripts/kconfig/zconf.lex.c
 Copyright: 2002 Roman Zippel <zippel@linux-m68k.org>
 License: GPL-2.0-only
 
 Files: debian/build/obj/u-boot/scripts/dtc/dtc-parser.tab.c
+ debian/build/obj/u-boot-h700/scripts/dtc/dtc-parser.tab.c
  debian/build/obj/u-boot/scripts/dtc/dtc-parser.tab.h
+ debian/build/obj/u-boot-h700/scripts/dtc/dtc-parser.tab.h
 Copyright: 2005 David Gibson <dwg@au1.ibm.com>, IBM Corporation
  1984, 1989-1990, 2000-2015, 2018-2021 Free Software Foundation, Inc.
 License: GPL-2.0-or-later AND GPL-3.0-or-later with Bison-2.2 exception
 
 Files: debian/build/obj/u-boot/scripts/dtc/dtc-lexer.lex.c
+ debian/build/obj/u-boot-h700/scripts/dtc/dtc-lexer.lex.c
 Copyright: 2005 David Gibson <dwg@au1.ibm.com>, IBM Corporation
 License: GPL-2.0-or-later
 
 Files: debian/build/obj/u-boot/scripts/dtc/pylibfdt/libfdt.i
+ debian/build/obj/u-boot-h700/scripts/dtc/pylibfdt/libfdt.i
  debian/build/obj/u-boot/scripts/dtc/pylibfdt/libfdt.py
+ debian/build/obj/u-boot-h700/scripts/dtc/pylibfdt/libfdt.py
  debian/build/obj/u-boot/scripts/dtc/pylibfdt/libfdt_wrap.c
+ debian/build/obj/u-boot-h700/scripts/dtc/pylibfdt/libfdt_wrap.c
 Copyright: 2006 David Gibson, IBM Corporation
  2012 Kim Phillips, Freescale Semiconductor
  2017 Google, Inc.
@@ -3773,27 +4316,39 @@ Files: debian/build/obj/u-boot/dts/upstream/src/arm64/rockchip/rk3566-anbernic-r
  debian/build/obj/u-boot/u-boot.dtb.tmpl1
  debian/build/obj/u-boot/u-boot.dtb.tmpl2
  debian/build/obj/u-boot/u-boot-spl.dtb.out
+ debian/build/obj/u-boot-h700/dts/upstream/src/arm64/allwinner/sun50i-h700-anbernic-rg35xx-2024.dtb
+ debian/build/obj/u-boot-h700/dts/upstream/src/arm64/allwinner/.sun50i-h700-anbernic-rg35xx-2024.dtb.dts.tmp
+ debian/build/obj/u-boot-h700/dts/dt.dtb
+ debian/build/obj/u-boot-h700/u-boot.dtb
+ debian/build/obj/u-boot-h700/u-boot.dtb.out
 Copyright: 1999-2002 Vojtech Pavlik
  2013 MundoReader S.L.
  2013 Texas Instruments
  2014 STMicroelectronics
  2015 Hans de Goede <hdegoede@redhat.com>
  2015 Samsung Electronics Co., Ltd.
+ 2016-2017 Icenowy Zheng <icenowy@aosc.xyz>
+ 2017 Icenowy Zheng <icenowy@aosc.io>
  2019 Jacek Anaszewski <jacek.anaszewski@gmail.com>
  2019 Jagan Teki <jagan@amarulasolutions.com>
+ 2020 Arm Ltd.
  2020 Pavel Machek <pavel@ucw.cz>
  2021-2025 Rockchip Electronics Co., Ltd.
  2022, 2024 Collabora Ltd.
+ 2023 Martin Botka <martin@somainline.org>
+ 2024 Ryan Walklin <ryan@testtoast.com>
  2024 Yao Zi <ziyao@disroot.org>
 License: GPL-2.0-only
 
 Files: debian/build/obj/u-boot/u-boot.lds
+ debian/build/obj/u-boot-h700/u-boot.lds
 Copyright: 2002 Gary Jennejohn, DENX Software Engineering, <garyj@denx.de>
  2009 Analog Devices Inc.
  2013 David Feng <fenghua@phytium.com.cn>
 License: GPL-2.0-or-later
 
 Files: debian/build/obj/u-boot/spl/u-boot-spl.lds
+ debian/build/obj/u-boot-h700/spl/u-boot-spl.lds
 Copyright: 2002 Gary Jennejohn, DENX Software Engineering, <garyj@denx.de>
  2009 Analog Devices Inc.
  2010 Texas Instruments, <www.ti.com>
@@ -3801,58 +4356,105 @@ Copyright: 2002 Gary Jennejohn, DENX Software Engineering, <garyj@denx.de>
 License: GPL-2.0-or-later
 
 Files: debian/build/obj/u-boot/tools/generated/boot/bootm.c
+ debian/build/obj/u-boot-h700/tools/generated/boot/bootm.c
  debian/build/obj/u-boot/tools/generated/boot/fdt_region.c
+ debian/build/obj/u-boot-h700/tools/generated/boot/fdt_region.c
  debian/build/obj/u-boot/tools/generated/boot/image.c
+ debian/build/obj/u-boot-h700/tools/generated/boot/image.c
  debian/build/obj/u-boot/tools/generated/boot/image-cipher.c
+ debian/build/obj/u-boot-h700/tools/generated/boot/image-cipher.c
  debian/build/obj/u-boot/tools/generated/boot/image-fit.c
+ debian/build/obj/u-boot-h700/tools/generated/boot/image-fit.c
  debian/build/obj/u-boot/tools/generated/boot/image-fit-sig.c
+ debian/build/obj/u-boot-h700/tools/generated/boot/image-fit-sig.c
  debian/build/obj/u-boot/tools/generated/boot/image-host.c
+ debian/build/obj/u-boot-h700/tools/generated/boot/image-host.c
  debian/build/obj/u-boot/tools/generated/boot/image-pre-load.c
+ debian/build/obj/u-boot-h700/tools/generated/boot/image-pre-load.c
  debian/build/obj/u-boot/tools/generated/common/hash.c
+ debian/build/obj/u-boot-h700/tools/generated/common/hash.c
  debian/build/obj/u-boot/tools/generated/lib/abuf.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/abuf.c
  debian/build/obj/u-boot/tools/generated/lib/aes/aes-decrypt.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/aes/aes-decrypt.c
  debian/build/obj/u-boot/tools/generated/lib/aes/aes-encrypt.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/aes/aes-encrypt.c
  debian/build/obj/u-boot/tools/generated/lib/crc16-ccitt.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/crc16-ccitt.c
  debian/build/obj/u-boot/tools/generated/lib/crc32.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/crc32.c
  debian/build/obj/u-boot/tools/generated/lib/ecdsa/ecdsa-libcrypto.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/ecdsa/ecdsa-libcrypto.c
  debian/build/obj/u-boot/tools/generated/lib/fdtdec.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/fdtdec.c
  debian/build/obj/u-boot/tools/generated/lib/fdtdec_common.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/fdtdec_common.c
  debian/build/obj/u-boot/tools/generated/lib/fdt-libcrypto.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/fdt-libcrypto.c
  debian/build/obj/u-boot/tools/generated/lib/hash-checksum.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/hash-checksum.c
  debian/build/obj/u-boot/tools/generated/lib/md5.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/md5.c
  debian/build/obj/u-boot/tools/generated/lib/rc4.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/rc4.c
  debian/build/obj/u-boot/tools/generated/lib/rsa/rsa-mod-exp.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/rsa/rsa-mod-exp.c
  debian/build/obj/u-boot/tools/generated/lib/rsa/rsa-sign.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/rsa/rsa-sign.c
  debian/build/obj/u-boot/tools/generated/lib/rsa/rsa-verify.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/rsa/rsa-verify.c
  debian/build/obj/u-boot/tools/generated/lib/sha1.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/sha1.c
  debian/build/obj/u-boot/tools/generated/lib/sha256.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/sha256.c
  debian/build/obj/u-boot/tools/generated/lib/sha256_common.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/sha256_common.c
  debian/build/obj/u-boot/tools/generated/lib/sha512.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/sha512.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/bch.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/crc8.c
+ debian/build/obj/u-boot-h700/tools/generated/lib/uuid.c
 Copyright: 2000-2006 Wolfgang Denk, DENX Software Engineering, wd@denx.de
 License: GPL-2.0-or-later
 
 Files: debian/build/obj/u-boot/include/generated/asm-offsets.h
+ debian/build/obj/u-boot-h700/include/generated/asm-offsets.h
  debian/build/obj/u-boot/spl/include/generated/asm-offsets.h
+ debian/build/obj/u-boot-h700/spl/include/generated/asm-offsets.h
 Copyright: 2022-2023 Arm Limited and/or its affiliates <open-source-office@arm.com>
 License: GPL-2.0-or-later
 
 Files: debian/build/obj/u-boot/include/generated/generic-asm-offsets.h
+ debian/build/obj/u-boot-h700/include/generated/generic-asm-offsets.h
  debian/build/obj/u-boot/spl/include/generated/generic-asm-offsets.h
+ debian/build/obj/u-boot-h700/spl/include/generated/generic-asm-offsets.h
 Copyright: Wolfgang Denk and many others
 License: GPL-2.0-or-later
 
 Files: debian/build/obj/u-boot/.config
+ debian/build/obj/u-boot-h700/.config
  debian/build/obj/u-boot/include/config/auto.conf
+ debian/build/obj/u-boot-h700/include/config/auto.conf
  debian/build/obj/u-boot/include/generated/autoconf.h
+ debian/build/obj/u-boot-h700/include/generated/autoconf.h
  debian/build/obj/u-boot/include/config.h
+ debian/build/obj/u-boot-h700/include/config.h
  debian/build/obj/u-boot/include/autoconf.mk
+ debian/build/obj/u-boot-h700/include/autoconf.mk
  debian/build/obj/u-boot/spl/include/autoconf.mk
+ debian/build/obj/u-boot-h700/spl/include/autoconf.mk
  debian/build/obj/u-boot/u-boot.cfg
+ debian/build/obj/u-boot-h700/u-boot.cfg
  debian/build/obj/u-boot/spl/u-boot.cfg
+ debian/build/obj/u-boot-h700/spl/u-boot.cfg
  debian/build/obj/u-boot/include/generated/env.txt
+ debian/build/obj/u-boot-h700/include/generated/env.txt
  debian/build/obj/u-boot/include/config/tristate.conf
+ debian/build/obj/u-boot-h700/include/config/tristate.conf
  debian/build/obj/u-boot/.config.old
+ debian/build/obj/u-boot-h700/.config.old
  debian/build/obj/u-boot/generated_defconfig
+ debian/build/obj/u-boot-h700/generated_defconfig
 Copyright: 2010, 2015-2016 Google Inc.
  2014-2015, 2017-2018 Bin Meng <bmeng.cn@gmail.com>
  2014-2021 Tony Dinh <mibodhi@gmail.com>
@@ -3901,41 +4503,14 @@ License: GPL-2.0-only
 Files: debian/build/obj/u-boot/include/bmp_logo.h
  debian/build/obj/u-boot/include/bmp_logo_data.h
  debian/build/obj/u-boot/include/config/uboot.release
+ debian/build/obj/u-boot-h700/include/config/uboot.release
  debian/build/obj/u-boot/include/generated/version_autogenerated.h
+ debian/build/obj/u-boot-h700/include/generated/version_autogenerated.h
  debian/build/obj/u-boot/include/generated/timestamp_autogenerated.h
+ debian/build/obj/u-boot-h700/include/generated/timestamp_autogenerated.h
  debian/build/obj/u-boot/include/generated/dt.h
+ debian/build/obj/u-boot-h700/include/generated/dt.h
 Copyright: Wolfgang Denk and many others
-License: GPL-2.0-only
-
-Files: cmd/hash.c
-Copyright: 2000 Wolfgang Denk, DENX Software Engineering, wd@denx.de.
- 2011 Joe Hershberger, National Instruments, joe.hershberger@ni.com
- 2012 The Chromium OS Authors.
-License: GPL-2.0-or-later
-
-Files: cmd/printf.h
-Copyright: No copyright statement in this file
-License: GPL-2.0-or-later
-
-Files: cmd/setexpr.c
-Copyright: 2008 Freescale Semiconductor, Inc.
- 2013 Wolfgang Denk <wd@denx.de>
-License: GPL-2.0-or-later
-
-Files: cmd/wdt.c
-Copyright: 2019 Michael Walle <michael@walle.cc>
-License: GPL-2.0-or-later
-
-Files: drivers/watchdog/designware_wdt.c
-Copyright: 2013 Altera Corporation <www.altera.com>
-License: GPL-2.0-or-later
-
-Files: drivers/watchdog/wdt-uclass.c
-Copyright: 2017 Google, Inc
-License: GPL-2.0-or-later
-
-Files: scripts/config
-Copyright: No copyright statement in this file
 License: GPL-2.0-only
 
 License: GPL-2.0-only
@@ -7593,6 +8168,35 @@ License: LZMA-SDK-9.22
  LZMA SDK code is compatible with open source licenses, for example, you can
  include it to GNU GPL or GNU LGPL code.
 
+License: LicenseRef-BSD-3-Clause-HP
+ Redistribution and use in source and binary forms, with or without
+ modification, are permitted provided that the following conditions
+ are met:
+ .
+ * Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+ * Redistributions in binary form must reproduce the above
+   copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials
+   provided with the distribution.
+ * Neither the name of Hewlett-Packard Co. nor the names of its
+   contributors may be used to endorse or promote products derived
+   from this software without specific prior written permission.
+ .
+ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+ CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+ BE LIABLE FOR ANYDIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+ OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+ PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+ PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
+ TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
+ THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ SUCH DAMAGE.
+
 License: LicenseRef-GNU-license-document
  Everyone is permitted to copy and distribute verbatim copies
  of this license document, but changing it is not allowed.
@@ -7824,6 +8428,30 @@ License: RHeCos-1.1
  Part of the software embedded in this product is eCos - Embedded Configurable Operating System, a trademark of Red Hat. Portions created by Red Hat are Copyright (C) 1998, 1999, 2000 Red Hat, Inc. (http://www.redhat.com/). All Rights Reserved.
  .
  THE SOFTWARE IN THIS PRODUCT WAS IN PART PROVIDED BY RED HAT AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+License: Unicode-DFS-2016
+ UNICODE, INC. LICENSE AGREEMENT - DATA FILES AND SOFTWARE
+ .
+ Unicode Data Files include all data files under the directories http://www.unicode.org/Public/, http://www.unicode.org/reports/, http://www.unicode.org/cldr/data/, http://source.icu-project.org/repos/icu/, and http://www.unicode.org/utility/trac/browser/.
+ .
+ Unicode Data Files do not include PDF online code charts under the directory http://www.unicode.org/Public/.
+ .
+ Software includes any source code published in the Unicode Standard or under the directories http://www.unicode.org/Public/, http://www.unicode.org/reports/, http://www.unicode.org/cldr/data/, http://source.icu-project.org/repos/icu/, and http://www.unicode.org/utility/trac/browser/.
+ .
+ NOTICE TO USER: Carefully read the following legal agreement. BY DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING UNICODE INC.'S DATA FILES ("DATA FILES"), AND/OR SOFTWARE ("SOFTWARE"), YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+ .
+ COPYRIGHT AND PERMISSION NOTICE
+ .
+ Copyright © 1991-2016 Unicode, Inc. All rights reserved. Distributed under the Terms of Use in http://www.unicode.org/copyright.html.
+ .
+ Permission is hereby granted, free of charge, to any person obtaining a copy of the Unicode data files and any associated documentation (the "Data Files") or Unicode software and any associated documentation (the "Software") to deal in the Data Files or Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, and/or sell copies of the Data Files or Software, and to permit persons to whom the Data Files or Software are furnished to do so, provided that either
+ .
+      (a) this copyright and permission notice appear with all copies of the Data Files or Software, or
+      (b) this copyright and permission notice appear in associated Documentation.
+ .
+ THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF THIRD PARTY RIGHTS. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES, OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA FILES OR SOFTWARE.
+ .
+ Except as contained in this notice, the name of a copyright holder shall not be used in advertising or otherwise to promote the sale, use or other dealings in these Data Files or Software without prior written authorization of the copyright holder.
 
 License: Zlib
  This software is provided 'as-is', without any express or implied
