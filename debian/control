@@ -16,7 +16,7 @@ Package: u-boot-rk3566
 Architecture: darwin-arm64
 Depends: base-files (>= 5), libsystem
 Built-Using: trusted-firmware-a (= 2.15.0+ds1-1), rk3566-firmware (= 1.26+git20260626.3e288fe.1+ds1-1)
-Description: U-Boot for the Anbernic RG353V and other RK3566 handhelds
+Description: U-Boot for the Anbernic RG353V and RG353VS
  U-Boot's anbernic-rgxx3-rk3566 build, with Trusted Firmware-A's BL31 and
  Rockchip's DDR init firmware, as one image for sector 64 of the SD card:
  /usr/lib/u-boot/anbernic-rgxx3-rk3566/u-boot-rockchip.bin. The Rockchip

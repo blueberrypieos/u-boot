@@ -5,9 +5,7 @@ u-boot-h700
 the Anbernic RG40XX H. It includes the SPL and BL31. The SPL sets up LPDDR4.
 
 The boot ROM looks for the SPL at sector 16 of the first SD card, then at
-sector 512. PIE uses sector 512. Sector 16 holds GPT entries on a shared
-card. The H700 loader fits in the padding of the RK3566 loader, before
-Rockchip vendor storage at sector 7168.
+sector 512. PIE uses sector 512. The GPT entries at sector 16 are empty.
 
 U-Boot starts with its built-in environment on every boot. It ignores
 uboot.env on the card. Its preboot command sets boot_scripts so the
@@ -22,7 +20,12 @@ Upgrades
 On the RG40XX H the postinst runs pie-update-loader if available.
 The u-boot-rk3566 package supplies it. Without u-boot-rk3566 nothing
 updates the loader on the card. Installing u-boot-h700 alone puts the
-file under /usr/lib.
+loader and its board file under /usr/lib.
+
+The updater matches hw.target to the compatible names in
+/usr/lib/u-boot/boards. This package supplies rg40xxh. The directory,
+board files and loader must belong to root and only root may write them.
+It refuses an invalid or second file for the board.
 
 The updater checks the disk the root is on. It requires an MBR with no
 0xEE entry and no partition starting before sector 32768. It accepts
@@ -32,7 +35,7 @@ any update. The updater never moves a loader.
 The updater requires the eGON.BT0 header at sector 512. It replaces
 the SPL even if its length or checksum is wrong. The new SPL must pass
 the header, length and checksum checks. The new file must also contain
-the U-Boot FIT and end before sector 7168.
+the complete U-Boot FIT and end before sector 7168.
 
 The updater skips an identical image. It keeps the bytes past the
 image in its last sector, flushes the card and checks the write by

@@ -1,3 +1,13 @@
+u-boot (2026.10+ds3-3) blueberry-pie-os; urgency=medium
+
+  * The RK3566 loader stops on boards other than the RG353V and RG353VS.
+    Update it only on those boards. Include sectors 512 to 7167.
+    Leave Rockchip vendor storage alone.
+  * Update loaders on cards with either PIE GPT layout.
+    Each package lists the boards its loader supports.
+
+ -- Maxwell <maxwell@blueberrypieos.com>  Sat, 02 Jan 2027 07:00:41 +0000
+
 u-boot (2026.10+ds3-2) blueberry-pie-os; urgency=medium
 
   * On the RG40XX H, try boot.scr.rg40xxh before boot.scr on every boot.

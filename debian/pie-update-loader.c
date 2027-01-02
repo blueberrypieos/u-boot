@@ -4,22 +4,17 @@
  *
  * usage: pie-update-loader [-q]
  *
- * Updates an existing loader on the disk the root is on. On RK3566 boards
- * it writes u-boot-rockchip.bin at sector 64. It never compares or writes
- * sectors 512 to 7167, reserved for the RG40XX H, or sectors 7168 to 7679,
- * reserved for Rockchip vendor storage. The file must hold 0xff in both
- * ranges and end before sector 24576.
- * On the RG40XX H it writes u-boot-sunxi-with-spl.bin at sector 512 only
- * if it finds an eGON.BT0 header there and none at sector 16. It checks
- * the length and checksum of the new SPL and can replace a damaged SPL.
- * It preserves the rest of the last sector.
+ * Updates an existing loader on the disk the root is on. It reads
+ * /usr/lib/u-boot/boards for the file whose compatible lists hw.target,
+ * and passes over the files of other boards.
+ * It checks the loader and its FIT. For rockchip it skips only vendor
+ * storage at sectors 7168 to 7679, which must hold 0xff in the file.
+ * For sunxi it checks the new SPL, skips a card with a loader at sector
+ * 16 and preserves the bytes after the file in its last sector.
  * It does nothing on other boards, when the root is on no disk slice,
- * when the layout has no room for the loader or when the loader is up
- * to date. Sectors 1 to 33 must hold no GPT, or PIE's GPT:
- * the partition uboot, at sectors 16384 to 24575, with PIE's GUIDs, and up to
- * two kernel partitions for a Chromebook at sectors 24576 to 163839. The
- * RG353V's eMMC loader loads U-Boot from a card only through it. On a disk
- * with any other GPT it does nothing. It never writes the GPT.
+ * when the layout has no room for the loader or when it is up to date.
+ * It accepts no GPT or PIE's GPT with the requested entry, if any.
+ * It never writes the GPT or another partition.
  * It writes the loader, flushes the disk, and reads the bytes back.
  * It exits 1 if the write, the flush or the read-back fails, or the
  * bytes differ. From the write on, it ignores the hangup, interrupt,
@@ -36,7 +31,10 @@
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/sysctl.h>
+#include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
+#include <limits.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -44,33 +42,29 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <syslog.h>
 #include <unistd.h>
 
-#define RK_LOADER "/usr/lib/u-boot/anbernic-rgxx3-rk3566/u-boot-rockchip.bin"
-#define H700_LOADER "/usr/lib/u-boot/anbernic_rg35xx_h700/u-boot-sunxi-with-spl.bin"
+#define BOARDS "/usr/lib/u-boot/boards"
 #define PARTITION "/usr/libexec/pie-boot-partition"
 #define CONTROLLER_LOCK "/var/run/pie-zfsroot.lock"
 #define SECTOR 512
-#define RK_START (64 * SECTOR)
-#define H700_START (512 * SECTOR)
-#define H700_OFFSET (H700_START - RK_START)
-#define END (24576 * SECTOR)
-#define AREA (32768 * SECTOR)
-#define VENDOR (7168 * SECTOR - RK_START)
-#define VENDOR_END (7680 * SECTOR - RK_START)
-#define H700_LIMIT (VENDOR - H700_OFFSET)
-#define H700_SPL_MAX (48 * 1024)
-#define H700_FIT_MIN (32 * 1024)
+#define FIRST 32768
+#define VENDOR 7168
+#define VENDOR_END 7680
+#define SPL_MAX (48 * 1024)
+#define SPL_PAD (32 * 1024)
 #define EGON_STAMP 0x5f0a6c39
 #define GPT_BLOCKS 33
 #define ENTRIES (128 * 128)
 #define NOLOG (-1)
 
-static const char *boards[] = {
-	"anbernic,rg353p", "anbernic,rg353ps", "anbernic,rg353v", "anbernic,rg353vs",
-	"anbernic,rg503", "anbernic,rg-arc-d", "anbernic,rg-arc-s",
-	"powkiddy,rgb10max3", "powkiddy,rgb30", "powkiddy,rk2023",
+struct board {
+	char loader[1024];
+	unsigned int sector, first, last;
+	int sunxi;
+	unsigned char type[16], guid[16], name[72];
 };
 
 static const int held[] = { SIGHUP, SIGINT, SIGPIPE, SIGQUIT, SIGTERM, SIGTSTP };
@@ -78,16 +72,6 @@ static const int held[] = { SIGHUP, SIGINT, SIGPIPE, SIGQUIT, SIGTERM, SIGTSTP }
 static const unsigned char disk_guid[16] = {
 	0xa7, 0x35, 0xca, 0x9a, 0x48, 0x0f, 0xbf, 0x51, 0x85, 0xe1, 0xce, 0x97, 0xd9, 0x28, 0x32, 0x84,
 };
-static const unsigned char uboot_type[16] = {
-	0x00, 0x00, 0x0b, 0xa6, 0x00, 0x00, 0x7e, 0x4c, 0x80, 0x00, 0x01, 0x5e, 0x00, 0x00, 0x4d, 0xb7,
-};
-static const unsigned char uboot_guid[16] = {
-	0x55, 0x0b, 0x0d, 0x7d, 0x81, 0x3a, 0xa3, 0x51, 0x8d, 0x9a, 0xf5, 0x87, 0x9d, 0xce, 0xd4, 0xce,
-};
-static const unsigned char chromeos_kernel[16] = {
-	0x5d, 0x2a, 0x3a, 0xfe, 0x32, 0x4f, 0xa7, 0x41, 0xb7, 0x25, 0xac, 0xcc, 0x32, 0x85, 0xa3, 0x09,
-};
-static const unsigned char uboot_name[10] = { 'u', 0, 'b', 0, 'o', 0, 'o', 0, 't', 0 };
 
 static void
 say(FILE *f, int level, const char *fmt, va_list ap)
@@ -233,37 +217,54 @@ crc32(const unsigned char *p, size_t n)
 	return ~c;
 }
 
+struct region {
+	size_t offset, length;
+};
+
 static int
-pie_gpt(const unsigned char *h, uint64_t count)
+pie_gpt(const unsigned char *h, uint64_t count, uint64_t root, const struct board *b,
+    const struct region *regions, size_t n)
 {
 	const unsigned char *e = h + SECTOR;
 	unsigned char check[92];
 	uint64_t alt = le64(h + 32);
-	size_t i, used;
+	static const unsigned char none[16];
+	int found = 0;
 
 	memcpy(check, h, sizeof(check));
 	memset(check + 16, 0, 4);
 	if (le32(h + 8) != 0x10000 || le32(h + 12) != 92 || crc32(check, 92) != le32(h + 16) ||
-	    le32(h + 20) != 0 || le64(h + 24) != 1 || alt < AREA / SECTOR || alt >= count ||
+	    le32(h + 20) != 0 || le64(h + 24) != 1 || alt < FIRST || alt >= count ||
 	    le64(h + 40) != 34 || le64(h + 48) != alt - 33 || memcmp(h + 56, disk_guid, 16) != 0 ||
 	    le64(h + 72) != 2 || le32(h + 80) != 128 || le32(h + 84) != 128 ||
 	    crc32(e, ENTRIES) != le32(h + 88))
 		return 0;
-	for (i = 92; i < SECTOR; i++)
+	for (size_t i = 92; i < SECTOR; i++)
 		if (h[i] != 0)
 			return 0;
-	if (memcmp(e, uboot_type, 16) != 0 || memcmp(e + 16, uboot_guid, 16) != 0 ||
-	    le64(e + 32) != 16384 || le64(e + 40) != END / SECTOR - 1 || le64(e + 48) != 0 ||
-	    memcmp(e + 56, uboot_name, sizeof(uboot_name)) != 0)
-		return 0;
-	for (used = 128; used < 384 && memcmp(e + used, chromeos_kernel, 16) == 0; used += 128)
-		if (le64(e + used + 32) < END / SECTOR || le64(e + used + 40) < le64(e + used + 32) ||
-		    le64(e + used + 40) > 163839)
+	for (const unsigned char *p = e; p < e + ENTRIES; p += 128) {
+		if (memcmp(p, none, 16) == 0)
+			continue;
+		uint64_t first = le64(p + 32), end = le64(p + 40);
+		if (first < 34 || end < first || end > alt - 33 || end >= root)
 			return 0;
-	for (i = 56 + sizeof(uboot_name); i < ENTRIES; i++)
-		if (e[i] != 0 && (i < 128 || i >= used))
-			return 0;
-	return 1;
+		for (const unsigned char *q = e; q < p; q += 128)
+			if (memcmp(q, none, 16) != 0 && le64(q + 32) <= end && le64(q + 40) >= first)
+				return 0;
+		if (b->first && !memcmp(p + 16, b->guid, 16)) {
+			if (found || first != b->first || end != b->last || le64(p + 48) ||
+			    memcmp(p, b->type, 16) || memcmp(p + 56, b->name, sizeof(b->name)))
+				return 0;
+			found = 1;
+			continue;
+		}
+		for (size_t i = 0; i < n; i++) {
+			size_t off = b->sector * SECTOR + regions[i].offset;
+			if (end >= off / SECTOR && first < (off + regions[i].length) / SECTOR)
+				return 0;
+		}
+	}
+	return !b->first || found;
 }
 
 static const char *
@@ -285,6 +286,202 @@ read_at(int fd, unsigned char *buf, size_t len, off_t off)
 		done += n;
 	}
 	return NULL;
+}
+
+static struct stat
+trusted(int fd, const char *path, int directory)
+{
+	struct stat st;
+
+	if (fd < 0 || fstat(fd, &st) != 0)
+		die("cannot open %s: %s", path, strerror(errno));
+	if (!(directory ? S_ISDIR(st.st_mode) : S_ISREG(st.st_mode)) ||
+	    st.st_uid != 0 || (st.st_mode & 022) != 0)
+		die("unsafe type, owner or permissions on %s", path);
+	return st;
+}
+
+static unsigned int
+sector_number(const char *s)
+{
+	char *end;
+	errno = 0;
+	unsigned long n = strtoul(s, &end, 10);
+	if (!isdigit((unsigned char)*s) || *end || errno || n < GPT_BLOCKS + 1 || n >= FIRST)
+		die("invalid sector: %s", s);
+	return n;
+}
+
+static void
+parse_guid(const char *s, unsigned char *guid)
+{
+	static const unsigned char order[] = { 3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15 };
+	static const unsigned char zero[16];
+	const char *p = s;
+
+	if (strlen(s) != 36)
+		die("invalid GUID: %s", s);
+	for (size_t i = 0; i < 16; i++) {
+		if ((i == 4 || i == 6 || i == 8 || i == 10) && *p++ != '-')
+			die("invalid GUID: %s", s);
+		if (!isxdigit((unsigned char)p[0]) || !isxdigit((unsigned char)p[1]))
+			die("invalid GUID: %s", s);
+		char pair[] = { p[0], p[1], 0 };
+		guid[order[i]] = strtoul(pair, NULL, 16);
+		p += 2;
+	}
+	if (memcmp(guid, zero, 16) == 0)
+		die("zero GUID");
+}
+
+static void
+parse_partition(char *value, struct board *b)
+{
+	static const unsigned char common[15] = { 0x42, 0x45, 0x49, 0x50, 0x4f, 0x4f, 0x00, 0x40, 0x80 };
+	char *part[5], *save = NULL;
+
+	for (size_t i = 0; i < 5; i++) {
+		part[i] = strtok_r(i ? NULL : value, " \t", &save);
+		if (!part[i])
+			die("incomplete loader partition");
+	}
+	if (strtok_r(NULL, " \t", &save) || strlen(part[0]) > 36 ||
+	    !isalnum((unsigned char)part[0][0]) || strcasecmp(part[0], "misc") == 0)
+		die("invalid loader partition");
+	for (size_t i = 0; part[0][i]; i++) {
+		unsigned char c = part[0][i];
+		if (!isalnum(c) && c != '-' && c != '_')
+			die("invalid partition name: %s", part[0]);
+		b->name[2 * i] = c;
+	}
+	b->first = sector_number(part[1]);
+	b->last = sector_number(part[2]);
+	if (b->last < b->first)
+		die("reversed loader partition");
+	parse_guid(part[3], b->type);
+	parse_guid(part[4], b->guid);
+	if (memcmp(b->guid, common, sizeof(common)) == 0 && memchr("\x01\x0a\x0b", b->guid[15], 3))
+		die("the GUID of a partition of every card: %s", part[4]);
+}
+
+static int
+safe_path(const char *p)
+{
+	if (!isalnum((unsigned char)*p))
+		return 0;
+	for (; *p; p++) {
+		if (*p == '/' && isalnum((unsigned char)p[1]))
+			continue;
+		if (!isalnum((unsigned char)*p) && !strchr("._+-", *p))
+			return 0;
+	}
+	return 1;
+}
+
+static int
+read_board(int dir, const char *name, const char *target, struct board *b)
+{
+	enum { COMPATIBLE, LOADER, FORMAT, SECTOR_KEY, BOOT, GPT, KEYS };
+	static const char *keys[KEYS] = { "compatible", "loader", "format", "sector", "boot", "gpt" };
+	char buf[4097], none[] = "", *fields[KEYS] = { NULL }, *lines = buf, *line, *save = NULL, *word;
+	int match = 0, bad = 0;
+
+	if ((!islower((unsigned char)*name) && !isdigit((unsigned char)*name)) ||
+	    name[strspn(name, "abcdefghijklmnopqrstuvwxyz0123456789_-")] || !strcmp(name, "misc"))
+		return 0;
+	int fd = openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+	struct stat st;
+	if (fd < 0 || fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != 0 || (st.st_mode & 022) != 0 ||
+	    st.st_size <= 0 || st.st_size >= (off_t)sizeof(buf) || read_at(fd, (unsigned char *)buf, st.st_size, 0)) {
+		note(LOG_WARNING, "passed over board file %s: unreadable, or not root's alone", name);
+		if (fd >= 0)
+			close(fd);
+		return 0;
+	}
+	close(fd);
+	for (off_t i = 0; i < st.st_size; i++)
+		if (buf[i] != '\n' && buf[i] != '\t' && (buf[i] < ' ' || buf[i] > '~'))
+			bad = 1;
+	buf[st.st_size] = 0;
+	while ((line = strsep(&lines, "\n")) != NULL) {
+		if (!*line || *line == '#')
+			continue;
+		char *key = strsep(&line, "=");
+		int i;
+		for (i = 0; i < KEYS && strcmp(keys[i], key); i++)
+			;
+		if (i == KEYS || fields[i] || !line || !line[strspn(line, " \t")])
+			bad = 1;
+		else
+			fields[i] = line;
+	}
+	for (word = strtok_r(fields[COMPATIBLE] ? fields[COMPATIBLE] : none, " \t", &save); word;
+	    word = strtok_r(NULL, " \t", &save)) {
+		if (!isalnum((unsigned char)*word) ||
+		    word[strspn(word, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789,._+-")])
+			bad = 1;
+		if (strcmp(word, target) == 0)
+			match++;
+	}
+	if (!match) {
+		if (bad)
+			note(LOG_WARNING, "passed over damaged board file %s", name);
+		return 0;
+	}
+	for (int i = 0; i < GPT; i++)
+		if (!fields[i])
+			bad = 1;
+	if (bad || match > 1)
+		die("invalid, missing or repeated field in board file %s", name);
+	for (word = strtok_r(fields[BOOT], " \t", &save); word; word = strtok_r(NULL, " \t", &save))
+		if (!safe_path(word))
+			die("invalid boot path in %s", name);
+	if (*fields[LOADER] != '/' || !safe_path(fields[LOADER] + 1) || strlen(fields[LOADER]) >= sizeof(b->loader))
+		die("invalid loader path in %s", name);
+	strcpy(b->loader, fields[LOADER]);
+	b->sunxi = strcmp(fields[FORMAT], "sunxi") == 0;
+	if (!b->sunxi && strcmp(fields[FORMAT], "rockchip"))
+		die("unknown format in %s", name);
+	b->sector = sector_number(fields[SECTOR_KEY]);
+	if (fields[GPT])
+		parse_partition(fields[GPT], b);
+	if (b->sector >= VENDOR || (!b->sunxi && b->first < VENDOR_END))
+		die("invalid loader start or FIT partition in %s", name);
+	return match;
+}
+
+static struct board
+find_board(const char *target)
+{
+	struct board found = { 0 };
+	int fd = open(BOARDS, O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
+	if (fd < 0 && errno == ENOENT)
+		skip("no board files installed; nothing written");
+	trusted(fd, BOARDS, 1);
+	DIR *dir = fdopendir(fd);
+	if (!dir)
+		die("cannot open %s: %s", BOARDS, strerror(errno));
+	for (;;) {
+		errno = 0;
+		struct dirent *e = readdir(dir);
+		if (!e) {
+			if (errno)
+				die("cannot read %s: %s", BOARDS, strerror(errno));
+			break;
+		}
+		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+			continue;
+		struct board b = { 0 };
+		if (read_board(fd, e->d_name, target, &b)) {
+			if (found.sector)
+				die("two board files for %s", target);
+			found = b;
+		}
+	}
+	closedir(dir);
+	if (!found.sector)
+		skip("%s is not a board this loader is for; nothing written", target);
+	return found;
 }
 
 static int
@@ -317,7 +514,7 @@ valid_spl(const unsigned char *p, size_t size)
 	uint32_t length = le32(p + 16), sum = 0;
 
 	if (!egon_header(p) || length < SECTOR || length % SECTOR != 0 || length > size ||
-	    length > H700_SPL_MAX)
+	    length > SPL_MAX)
 		return 0;
 	for (size_t k = 0; k < length; k += 4)
 		sum += k == 12 ? EGON_STAMP : le32(p + k);
@@ -325,23 +522,14 @@ valid_spl(const unsigned char *p, size_t size)
 }
 
 static int
-has_fit(const unsigned char *p, size_t size)
+has_fit(const unsigned char *data, size_t size, size_t off)
 {
-	size_t off = le32(p + 16);
-	uint32_t length;
-
-	if (off < H700_FIT_MIN)
-		off = H700_FIT_MIN;
-	if (size < off + 40 || memcmp(p + off, "\xd0\x0d\xfe\xed", 4) != 0)
+	if (off > size || size - off < 40 || memcmp(data + off, "\xd0\x0d\xfe\xed", 4) != 0)
 		return 0;
-	p += off + 4;
-	length = (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3];
+	const unsigned char *p = data + off + 4;
+	uint32_t length = (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3];
 	return length >= 40 && length <= size - off;
 }
-
-struct region {
-	size_t offset, length;
-};
 
 static int
 same(const unsigned char *a, const unsigned char *b, const struct region *regions, size_t n)
@@ -364,20 +552,59 @@ alloc(size_t len)
 	return p;
 }
 
+static unsigned char *
+read_loader(const struct board *b, size_t *size, size_t *padded, struct region *regions, size_t *n)
+{
+	int fd = open(b->loader, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+	struct stat st = trusted(fd, b->loader, 0);
+	unsigned int limit = b->sunxi ? VENDOR : b->last + 1;
+
+	if (st.st_size < SECTOR || st.st_size > (off_t)(limit - b->sector) * SECTOR ||
+	    (!b->sunxi && st.st_size % SECTOR))
+		die("invalid loader size for %s", b->loader);
+	*size = st.st_size;
+	*padded = (*size + SECTOR - 1) / SECTOR * SECTOR;
+	unsigned char *file = alloc(*padded);
+	const char *why = read_at(fd, file, *size, 0);
+	if (why)
+		die("cannot read %s: %s", b->loader, why);
+	close(fd);
+	if (b->sunxi) {
+		size_t fit = le32(file + 16);
+		if (fit < SPL_PAD)
+			fit = SPL_PAD;
+		if (!valid_spl(file, *size) || !has_fit(file, *size, fit))
+			die("%s has no valid SPL and FIT", b->loader);
+		regions[0] = (struct region){ 0, *padded };
+		*n = 1;
+	} else {
+		size_t vendor = (VENDOR - b->sector) * SECTOR;
+		size_t resume = (VENDOR_END - b->sector) * SECTOR;
+		if (memcmp(file, "RKNS", 4) || !has_fit(file, *size, (b->first - b->sector) * SECTOR))
+			die("%s has no Rockchip boot header and FIT", b->loader);
+		for (size_t k = vendor; k < resume; k++)
+			if (file[k] != 0xff)
+				die("%s has data in Rockchip vendor storage", b->loader);
+		regions[0] = (struct region){ 0, vendor };
+		regions[1] = (struct region){ resume, *size - resume };
+		*n = 2;
+	}
+	return file;
+}
+
 int
 main(int argc, char **argv)
 {
-	char target[256], line[256], disk[64], tail;
-	const char *why, *loader, *readme;
-	size_t len = sizeof(target) - 1, size, padded;
+	char target[256], line[256], disk[64], *end;
+	const char *why;
+	size_t len = sizeof(target) - 1, size, padded, n;
 	struct region regions[2];
-	size_t n = 1;
 	unsigned char *file, *card, mbr[SECTOR], gpt[GPT_BLOCKS * SECTOR];
-	unsigned int unit, i, start;
+	unsigned int i;
 	uint64_t count;
-	struct stat st;
+	uint32_t bs;
 	FILE *p;
-	int fd, h700;
+	int fd;
 
 	openlog("pie-update-loader", LOG_PID, LOG_USER);
 	if (argc == 2 && strcmp(argv[1], "-q") == 0)
@@ -390,21 +617,8 @@ main(int argc, char **argv)
 	memset(target, 0, sizeof(target));
 	if (sysctlbyname("hw.target", target, &len, NULL, 0) != 0)
 		skip("cannot read hw.target: %s; nothing written", strerror(errno));
-	h700 = strcmp(target, "anbernic,rg40xx-h") == 0;
-	if (h700) {
-		loader = H700_LOADER;
-		readme = "/usr/share/doc/u-boot-h700/README";
-		start = H700_START;
-	} else {
-		for (i = 0; i < sizeof(boards) / sizeof(boards[0]); i++)
-			if (strcmp(target, boards[i]) == 0)
-				break;
-		if (i == sizeof(boards) / sizeof(boards[0]))
-			skip("%s is not a board this loader is for; nothing written", target);
-		loader = RK_LOADER;
-		readme = "/usr/share/doc/u-boot-rk3566/README";
-		start = RK_START;
-	}
+	struct board board = find_board(target);
+	unsigned int start = board.sector * SECTOR;
 
 	persistent_root();
 	p = popen(PARTITION, "r");
@@ -412,43 +626,23 @@ main(int argc, char **argv)
 		die("cannot run %s: %s", PARTITION, strerror(errno));
 	if (fgets(line, sizeof(line), p) == NULL)
 		line[0] = '\0';
-	if (pclose(p) != 0 || sscanf(line, "/dev/disk%us1%c", &unit, &tail) != 2 || tail != '\n')
+	if (pclose(p) != 0 || strncmp(line, "/dev/disk", 9) || !isdigit((unsigned char)line[9]))
 		skip("the root is on no disk slice; nothing written");
-	snprintf(disk, sizeof(disk), "/dev/rdisk%u", unit);
+	errno = 0;
+	unsigned long unit = strtoul(line + 9, &end, 10);
+	if (errno || unit > UINT_MAX || strcmp(end, "s1\n"))
+		skip("the root is on no disk slice; nothing written");
+	snprintf(disk, sizeof(disk), "/dev/rdisk%lu", unit);
 
-	fd = open(loader, O_RDONLY);
-	if (h700 && fd < 0 && errno == ENOENT)
-		skip("%s is not installed; nothing written", loader);
-	if (fd < 0 || fstat(fd, &st) != 0)
-		die("cannot open %s: %s", loader, strerror(errno));
-	size = st.st_size;
-	if (h700) {
-		if (size < SECTOR || size > H700_LIMIT)
-			die("%s is %zu bytes, outside the limits for sectors 512 to 7167", loader, size);
-	} else if (size < SECTOR || size % SECTOR != 0 || size > END - RK_START) {
-		die("%s is %zu bytes, not whole sectors that end before sector 24576", loader, size);
-	}
-	padded = (size + SECTOR - 1) / SECTOR * SECTOR;
-	file = alloc(padded);
-	if ((why = read_at(fd, file, size, 0)) != NULL)
-		die("cannot read %s: %s", loader, why);
-	close(fd);
-	if (h700) {
-		if (!valid_spl(file, size) || !has_fit(file, size))
-			die("%s has no valid H700 SPL and U-Boot image", loader);
-	} else {
-		if (memcmp(file, "RKNS", 4) != 0)
-			die("%s has no Rockchip boot header", loader);
-		for (size_t k = H700_OFFSET; k < size && k < VENDOR_END; k++)
-			if (file[k] != 0xff)
-				die("%s has data in sector %zu, reserved for %s", loader, (RK_START + k) / SECTOR,
-				    k < VENDOR ? "the H700 loader" : "Rockchip vendor storage");
-	}
-
+	file = read_loader(&board, &size, &padded, regions, &n);
 	fd = open(disk, O_RDWR | O_SHLOCK);
 	if (fd < 0)
 		die("cannot open %s: %s", disk, strerror(errno));
 
+	if (ioctl(fd, DKIOCGETBLOCKSIZE, &bs) != 0 || ioctl(fd, DKIOCGETBLOCKCOUNT, &count) != 0)
+		die("cannot read the size of %s: %s", disk, strerror(errno));
+	if (bs != SECTOR || count < FIRST)
+		skip("%s has no suitable loader area; nothing written", disk);
 	if ((why = read_at(fd, mbr, SECTOR, 0)) != NULL)
 		die("cannot read %s: %s", disk, why);
 	if (mbr[510] != 0x55 || mbr[511] != 0xaa)
@@ -459,36 +653,31 @@ main(int argc, char **argv)
 			continue;
 		if (e[4] == 0xee)
 			skip("%s has a GPT; nothing written", disk);
-		if (le32(e + 8) < AREA / SECTOR)
+		if (le32(e + 8) < FIRST)
 			skip("partition %u of %s starts at sector %u, inside the loader area; nothing written",
 			    i + 1, disk, le32(e + 8));
 	}
 	if ((why = read_at(fd, gpt, sizeof(gpt), SECTOR)) != NULL)
 		die("cannot read %s: %s", disk, why);
 	if (memcmp(gpt, "EFI PART", 8) == 0) {
-		if (ioctl(fd, DKIOCGETBLOCKCOUNT, &count) != 0)
-			die("cannot read the size of %s: %s", disk, strerror(errno));
-		if (!pie_gpt(gpt, count))
-			skip("%s holds a GPT other than PIE's; nothing written", disk);
+		const unsigned char *root = mbr + 446 + 16;
+		uint64_t first = le32(root + 8), blocks = le32(root + 12);
+		if (!root[4] || !blocks || first + blocks > count || !pie_gpt(gpt, count, first, &board, regions, n))
+			skip("%s has no suitable PIE GPT for this loader; nothing written", disk);
 	}
 
-	if (h700 && egon_header(gpt + (16 - 1) * SECTOR))
+	if (board.sunxi && egon_header(gpt + (16 - 1) * SECTOR))
 		skip("%s holds a loader at sector 16; nothing written", disk);
 	card = alloc(padded);
 	if ((why = read_at(fd, card, padded, start)) != NULL)
 		die("cannot read %s: %s", disk, why);
-	regions[0] = (struct region){ 0, padded };
-	if (h700) {
+	if (board.sunxi) {
 		if (!egon_header(card))
-			skip("%s holds no eGON.BT0 header at sector 512; nothing written", disk);
+			skip("%s holds no eGON.BT0 header at sector %u; nothing written", disk, board.sector);
 		memcpy(file + size, card + size, padded - size);
 	} else {
 		if (memcmp(card, "RKNS", 4) != 0)
-			skip("%s holds no Rockchip loader at sector 64; nothing written", disk);
-		if (size > H700_OFFSET)
-			regions[0].length = H700_OFFSET;
-		if (size > VENDOR_END)
-			regions[n++] = (struct region){ VENDOR_END, size - VENDOR_END };
+			skip("%s holds no Rockchip loader at sector %u; nothing written", disk, board.sector);
 	}
 	if (same(card, file, regions, n)) {
 		if (!quiet)
@@ -501,19 +690,19 @@ main(int argc, char **argv)
 	for (i = 0; i < n; i++) {
 		size_t off = regions[i].offset;
 		if (write_at(fd, file + off, regions[i].length, start + off) != 0)
-			die("writing %s failed: %s. The card may not boot: see %s", disk, strerror(errno), readme);
+			die("writing %s failed: %s. The card may not boot", disk, strerror(errno));
 	}
 	while (ioctl(fd, DKIOCSYNCHRONIZECACHE) != 0)
 		if (errno != EINTR)
-			die("flushing %s failed: %s. The card may not boot: see %s", disk, strerror(errno), readme);
+			die("flushing %s failed: %s. The card may not boot", disk, strerror(errno));
 	sync();
 
 	if ((why = read_at(fd, card, padded, start)) != NULL)
-		die("reading back %s failed: %s. The card may not boot: see %s", disk, why, readme);
+		die("reading back %s failed: %s. The card may not boot", disk, why);
 	if (!same(card, file, regions, n))
-		die("the loader read back from %s differs from %s. The card may not boot: see %s",
-		    disk, loader, readme);
+		die("the loader read back from %s differs from %s. The card may not boot",
+		    disk, board.loader);
 	close(fd);
-	note(LOG_NOTICE, "wrote %s to sector %u of %s", loader, start / SECTOR, disk);
+	note(LOG_NOTICE, "wrote %s to sector %u of %s", board.loader, board.sector, disk);
 	return 0;
 }

@@ -5,3 +5,4 @@ sunxi-twi-stop.patch
 sunxi-twi-reset.patch
 sunxi-twi-recover.patch
 mvtwsi-dm-errors.patch
+rgxx3-board-guard.patch

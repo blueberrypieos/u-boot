@@ -1,0 +1,5 @@
+compatible=anbernic,rg40xx-h
+loader=/usr/lib/u-boot/anbernic_rg35xx_h700/u-boot-sunxi-with-spl.bin
+format=sunxi
+sector=512
+boot=boot.scr.rg40xxh allwinner/sun50i-h700-anbernic-rg40xx-h.dtb

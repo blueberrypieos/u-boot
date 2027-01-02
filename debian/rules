@@ -56,6 +56,8 @@ $(OBJ)/boot.scr: debian/boot.cmd $(UB)/u-boot-rockchip.bin
 
 install: $(UB)/u-boot-rockchip.bin $(OBJ)/boot.scr $(OBJ)/pie-update-loader \
 	$(H700_UB)/u-boot-sunxi-with-spl.bin
+	install -D -m 644 debian/boards/rg353v $(ROOT)/usr/lib/u-boot/boards/rg353v
+	install -D -m 644 debian/boards/rg40xxh $(ROOT)/usr/lib/u-boot/boards/rg40xxh
 	install -D -m 644 $(UB)/u-boot-rockchip.bin $(ROOT)/usr/lib/u-boot/$(BOARD)/u-boot-rockchip.bin
 	install -D -m 644 $(OBJ)/boot.scr $(ROOT)/$(BOOT)/boot.scr
 	printf '1\n' > $(ROOT)/$(BOOT)/pie-boot-trial.version

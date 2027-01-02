@@ -1,0 +1,146 @@
+Description: Require the RG353V board ID in SPL and U-Boot
+ Enable the SARADC clocks and release its reset. Read channel 1 with
+ the existing reference supply. Require at least three of five readings
+ to match the RG353V row. The RG353VS shares this ID.
+ On failure, report the last board reading or an unavailable ADC on
+ the debug UART. Stop before board GPIO or voltage setup.
+Author: The Blueberry Pie OS Authors
+Forwarded: no
+Last-Update: 2027-01-02
+
+--- a/arch/arm/lib/crt0_64.S
++++ b/arch/arm/lib/crt0_64.S
+@@ -7,6 +7,8 @@
+  *
+  * (C) Copyright 2012
+  * Albert ARIBAUD <albert.u.boot@aribaud.net>
++ *
++ * Modified 2027-01-02: check for the RG353V before UART setup (GPL-2.0 section 2(a)).
+  */
+ 
+ #include <config.h>
+@@ -90,6 +92,10 @@
+ 	mov	x18, x0
+ 	bl	board_init_f_init_reserve
+ 
++#ifdef CONFIG_TARGET_ANBERNIC_RGXX3_RK3566
++	bl	rgxx3_check_board
++#endif
++
+ #if defined(CONFIG_DEBUG_UART) && CONFIG_IS_ENABLED(SERIAL)
+ 	bl	debug_uart_init
+ #endif
+--- a/board/anbernic/rgxx3_rk3566/rgxx3-rk3566.c
++++ b/board/anbernic/rgxx3_rk3566/rgxx3-rk3566.c
+@@ -3,14 +3,20 @@
+  * Copyright (c) 2023 Chris Morgan <macromorgan@hotmail.com>
+  *
+  * Modified 2026-11-21: skip table entries with no board name (GPL-2.0 section 2(a)).
++ * Modified 2027-01-02: require the RG353V board ID (GPL-2.0 section 2(a)).
+  */
+ 
+ #include <abuf.h>
+ #include <adc.h>
+ #include <asm/io.h>
++#include <asm/system.h>
++#include <asm/arch-rockchip/cru_rk3568.h>
++#include <asm/arch-rockchip/hardware.h>
++#include <debug_uart.h>
+ #include <display.h>
+ #include <dm.h>
+ #include <dm/lists.h>
++#include <dt-bindings/clock/rk3568-cru.h>
+ #include <env.h>
+ #include <fdt_support.h>
+ #include <i2c.h>
+@@ -429,6 +435,90 @@
+ 	return 0;
+ }
+ 
++#define SARADC_DATA		0xfe720000
++#define SARADC_DATA_MASK	0x3ff
++#define SARADC_CTRL		0xfe720008
++#define SARADC_DLY_PU_SOC	0xfe72000c
++#define SARADC_POWER		BIT(3)
++#define SARADC_IRQ_ENABLE	BIT(5)
++#define SARADC_IRQ_STATUS	BIT(6)
++#define SARADC_GATES		(BIT(7) | BIT(8))
++#define RGXX3_ID_CHANNEL	1
++#define RGXX3_ID_SAMPLES	5
++
++static bool rgxx3_wait_adc_irq(u32 status)
++{
++	for (int i = 0; i < 10000; i++) {
++		if ((readl(SARADC_CTRL) & SARADC_IRQ_STATUS) == status)
++			return true;
++	}
++
++	return false;
++}
++
++static bool rgxx3_id_supported(u32 value)
++{
++	static const enum rgxx3_device_id supported[] = { RG353V };
++
++	for (int i = 0; i < ARRAY_SIZE(supported); i++) {
++		u32 id = rg3xx_model_details[supported[i]].adc_value;
++
++		if (id - 15 < value && value < id + 15)
++			return true;
++	}
++
++	return false;
++}
++
++static bool rgxx3_board_supported(u32 *last)
++{
++	struct rk3568_cru *cru = (void *)0xfdd20000;
++	u32 *reset = &cru->softrst_con[SRST_P_SARADC / 16];
++	int matches = 0;
++
++	rk_clrreg(&cru->clkgate_con[26], SARADC_GATES);
++	rk_clrreg(reset, BIT(SRST_P_SARADC % 16));
++	if ((readl(&cru->clkgate_con[26]) & SARADC_GATES) ||
++	    (readl(reset) & BIT(SRST_P_SARADC % 16)))
++		return false;
++
++	writel(0, SARADC_CTRL);
++	writel(8, SARADC_DLY_PU_SOC);
++	for (int i = 0; i < RGXX3_ID_SAMPLES; i++) {
++		if (!rgxx3_wait_adc_irq(0))
++			return false;
++		writel(SARADC_POWER | SARADC_IRQ_ENABLE | RGXX3_ID_CHANNEL,
++		       SARADC_CTRL);
++		if (rgxx3_wait_adc_irq(SARADC_IRQ_STATUS)) {
++			*last = readl(SARADC_DATA) & SARADC_DATA_MASK;
++			if (rgxx3_id_supported(*last))
++				matches++;
++		}
++		writel(0, SARADC_CTRL);
++	}
++
++	return matches >= 3;
++}
++
++void rgxx3_check_board(void)
++{
++	u32 last = ~0U;
++
++	if (rgxx3_board_supported(&last))
++		return;
++
++	debug_uart_init();
++	if (last == ~0U) {
++		printascii("RGxx3: board ADC unavailable");
++	} else {
++		printascii("RGxx3: unsupported board, last ADC 0x");
++		printhex8(last);
++	}
++	printascii(", halted\n");
++	for (;;)
++		wfi();
++}
++
+ int rgxx3_read_board_id(void)
+ {
+ 	u32 adc_info;

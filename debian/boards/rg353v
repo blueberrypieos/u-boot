@@ -1,0 +1,6 @@
+compatible=anbernic,rg353v anbernic,rg353vs
+loader=/usr/lib/u-boot/anbernic-rgxx3-rk3566/u-boot-rockchip.bin
+format=rockchip
+sector=64
+gpt=uboot 16384 24575 a60b0000-0000-4c7e-8000-015e00004db7 7d0d0b55-3a81-51a3-8d9a-f5879dced4ce
+boot=boot.scr rockchip/rk3566-anbernic-rg353v.dtb

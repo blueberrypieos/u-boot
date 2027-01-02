@@ -2,11 +2,14 @@ u-boot-rk3566
 =============
 
 /usr/lib/u-boot/anbernic-rgxx3-rk3566/u-boot-rockchip.bin is U-Boot for the
-RK3566 handhelds, with BL31 and the DDR init firmware. The boot ROM reads it
-from sector 64 of the SD card. Its FIT starts at sector 16384, and it ends
-before sector 24576.
+Anbernic RG353V and RG353VS. It includes BL31 and the DDR init firmware.
+The boot ROM reads it from sector 64 of the SD card. Its FIT starts at
+sector 16384 and ends before sector 24576. The loader stops on other boards
+before it sets any voltage. The screen stays dark, and the board stays on
+and drains its battery. Hold the power key to switch it off, and take the
+card out.
 
-On a shared card the RG353V runs boot.scr. The RG40XX H runs
+The RG353V runs boot.scr. The RG40XX H runs
 boot.scr.rg40xxh from h700-firmware. Older H700 loaders start boot.scr,
 which runs boot.scr.rg40xxh from the same directory on the RG40XX H.
 
@@ -15,11 +18,10 @@ The GPT
 
 A card made for the RG353V holds a GPT besides its MBR: a header in sector 1,
 128 entries in sectors 2 to 33, and their backup in the card's last 33
-sectors. Its first entry is the partition uboot, at sectors 16384 to 24575.
-The loader on the RG353V's eMMC, which starts Android, loads U-Boot from a
-card only through that partition. Up to two kernel partitions for a
-Chromebook may follow, between sectors 24576 and 163839. The MBR has no 0xEE
-entry, so PIE, U-Boot and Linux read only the MBR.
+sectors. The partition uboot occupies sectors 16384 to 24575. It follows
+PIEBOOT, KERN-A and KERN-B. On older cards it comes first. The loader on
+the RG353V's eMMC loads U-Boot from a card only through that partition.
+The MBR has no 0xEE entry, so PIE, U-Boot and Linux read only the MBR.
 
 Don't let a partitioning tool repair this GPT. gdisk and sgdisk report it as
 invalid and offer to fix it, and a fixed GPT hides the MBR's partitions.
@@ -28,7 +30,9 @@ Upgrades
 --------
 
 When the package is installed or upgraded, its postinst runs
-pie-update-loader. On RK3566 boards it writes u-boot-rockchip.bin to
+pie-update-loader. It matches hw.target to the compatible names in
+/usr/lib/u-boot/boards. This package supplies rg353v for the RG353V
+and RG353VS only. On these boards it writes u-boot-rockchip.bin to
 sector 64 of the card the root is on. It finds the card through
 /usr/libexec/pie-boot-partition.
 
@@ -39,10 +43,14 @@ At every boot, /etc/rc runs pie-update-loader -q too. When the card already
 holds the installed loader, it reads the card's copy, writes nothing and
 prints nothing.
 
-The updater skips other boards and roots on no disk slice. It requires
-an MBR with no 0xEE entry and no partition starting before sector 32768.
-It accepts PIE's GPT or no GPT. On an RK3566 board it also requires a
-Rockchip loader at sector 64.
+The updater skips boards without a matching file and roots on no disk
+slice. It passes over the files of other boards and refuses an invalid or
+second file for this one. The directory, board files and loader must belong
+to root and only root may write them.
+It requires an MBR without a 0xEE entry. No partition in the MBR may
+start before sector 32768.
+For rg353v it accepts PIE's GPT with uboot in any slot, or no GPT.
+It also requires a Rockchip loader at sector 64.
 
 It never writes the GPT, and never writes past sector 24575.
 
@@ -51,11 +59,10 @@ softreboot, until it exits. It writes nothing and exits 1 while another
 command holds that lock, or while the pool records a protected trial. Run
 pie-boot cancel to end the trial, then run pie-update-loader again.
 
-On RK3566 boards the updater never compares or writes sectors 512 to
-7167. It reserves them for the H700 loader even on a card without one.
-It also leaves sectors 7168 to 7679 alone. They hold the four 64 KiB
-parts of Rockchip's vendor storage. Both ranges must hold 0xff in
-u-boot-rockchip.bin.
+The updater checks the Rockchip header and the FIT in u-boot-rockchip.bin.
+It updates sectors 512 to 7167 too. It skips only sectors 7168 to 7679.
+They hold the four 64 KiB parts of Rockchip's vendor storage. Those sectors
+must hold 0xff in the file.
 
 It writes the remaining sectors, flushes the card, reads the image back and
 compares it. From the write on, it ignores the hangup, interrupt, broken
@@ -83,10 +90,10 @@ If the write is interrupted, by a power cut or a reset, the loader on the card
 is broken. The card no longer boots, and the boot ROM falls back to the eMMC.
 
 Use another computer to restore the two parts of this package's loader.
-Keep the partition tables, the H700 loader and vendor storage. Write
-sectors 64 to 511, then resume at sector 7680.
+Keep the partition tables and vendor storage. Write
+sectors 64 to 7167, then resume at sector 7680.
 
-    dd if=u-boot-rockchip.bin of=/dev/sdX bs=512 seek=64 count=448 conv=notrunc,fsync
+    dd if=u-boot-rockchip.bin of=/dev/sdX bs=512 seek=64 count=7104 conv=notrunc,fsync
     dd if=u-boot-rockchip.bin of=/dev/sdX bs=512 skip=7616 seek=7680 conv=notrunc,fsync
 
 /dev/sdX is the whole card. u-boot-rockchip.bin is in this package's .deb,
