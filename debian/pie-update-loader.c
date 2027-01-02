@@ -4,21 +4,25 @@
  *
  * usage: pie-update-loader [-q]
  *
- * Writes /usr/lib/u-boot/anbernic-rgxx3-rk3566/u-boot-rockchip.bin to sector
- * 64 of the disk the root is on, on the RK3566 boards U-Boot is built for.
- * The file must end before sector 24576. It does nothing on other boards,
- * when the root is on no disk slice, on a disk whose layout has no room for
- * the loader or that holds no Rockchip loader at sector 64, and when the disk
- * already holds those bytes. Sectors 1 to 33 must hold no GPT, or PIE's GPT:
+ * Updates an existing loader on the disk the root is on. On RK3566 boards
+ * it writes u-boot-rockchip.bin at sector 64. It never compares or writes
+ * sectors 512 to 7167, reserved for the RG40XX H, or sectors 7168 to 7679,
+ * reserved for Rockchip vendor storage. The file must hold 0xff in both
+ * ranges and end before sector 24576.
+ * On the RG40XX H it writes u-boot-sunxi-with-spl.bin at sector 512 only
+ * if it finds an eGON.BT0 header there and none at sector 16. It checks
+ * the length and checksum of the new SPL and can replace a damaged SPL.
+ * It preserves the rest of the last sector.
+ * It does nothing on other boards, when the root is on no disk slice,
+ * when the layout has no room for the loader or when the loader is up
+ * to date. Sectors 1 to 33 must hold no GPT, or PIE's GPT:
  * the partition uboot, at sectors 16384 to 24575, with PIE's GUIDs, and up to
  * two kernel partitions for a Chromebook at sectors 24576 to 163839. The
  * RG353V's eMMC loader loads U-Boot from a card only through it. On a disk
- * with any other GPT it does nothing. It never writes the GPT. Sectors 7168
- * to 7679 are Rockchip vendor storage, which a vendor U-Boot that runs from
- * the card may write: it neither compares nor writes them, and the file must
- * hold 0xff there. It writes the rest of the file, flushes the disk, and reads
- * the bytes back. It exits 1 if the write, the flush or the read-back fails,
- * or the bytes differ. From the write on, it ignores the hangup, interrupt,
+ * with any other GPT it does nothing. It never writes the GPT.
+ * It writes the loader, flushes the disk, and reads the bytes back.
+ * It exits 1 if the write, the flush or the read-back fails, or the
+ * bytes differ. From the write on, it ignores the hangup, interrupt,
  * broken pipe, quit, terminate and stop signals. It logs each failure, and
  * each write, to the system log too. With -q it prints nothing when it writes
  * nothing and nothing fails. On a ZFS root it holds /var/run/pie-zfsroot.lock,
@@ -43,16 +47,22 @@
 #include <syslog.h>
 #include <unistd.h>
 
-#define LOADER "/usr/lib/u-boot/anbernic-rgxx3-rk3566/u-boot-rockchip.bin"
+#define RK_LOADER "/usr/lib/u-boot/anbernic-rgxx3-rk3566/u-boot-rockchip.bin"
+#define H700_LOADER "/usr/lib/u-boot/anbernic_rg35xx_h700/u-boot-sunxi-with-spl.bin"
 #define PARTITION "/usr/libexec/pie-boot-partition"
 #define CONTROLLER_LOCK "/var/run/pie-zfsroot.lock"
-#define README "/usr/share/doc/u-boot-rk3566/README"
 #define SECTOR 512
-#define START (64 * SECTOR)
+#define RK_START (64 * SECTOR)
+#define H700_START (512 * SECTOR)
+#define H700_OFFSET (H700_START - RK_START)
 #define END (24576 * SECTOR)
 #define AREA (32768 * SECTOR)
-#define VENDOR (7168 * SECTOR - START)
-#define VENDOR_END (7680 * SECTOR - START)
+#define VENDOR (7168 * SECTOR - RK_START)
+#define VENDOR_END (7680 * SECTOR - RK_START)
+#define H700_LIMIT (VENDOR - H700_OFFSET)
+#define H700_SPL_MAX (48 * 1024)
+#define H700_FIT_MIN (32 * 1024)
+#define EGON_STAMP 0x5f0a6c39
 #define GPT_BLOCKS 33
 #define ENTRIES (128 * 128)
 #define NOLOG (-1)
@@ -107,7 +117,7 @@ note(int level, const char *fmt, ...)
 static int quiet;
 static int controller_lock = -1;
 
-static void
+static _Noreturn void
 skip(const char *fmt, ...)
 {
 	va_list ap;
@@ -120,7 +130,7 @@ skip(const char *fmt, ...)
 	exit(0);
 }
 
-static void
+static _Noreturn void
 die(const char *fmt, ...)
 {
 	va_list ap;
@@ -286,6 +296,8 @@ write_at(int fd, const unsigned char *buf, size_t len, off_t off)
 		ssize_t n = pwrite(fd, buf + done, len - done, off + done);
 		if (n < 0 && errno == EINTR)
 			continue;
+		if (n == 0)
+			errno = EIO;
 		if (n <= 0)
 			return -1;
 		done += n;
@@ -294,25 +306,52 @@ write_at(int fd, const unsigned char *buf, size_t len, off_t off)
 }
 
 static int
-same(const unsigned char *a, const unsigned char *b, size_t size)
+egon_header(const unsigned char *p)
 {
-	if (size <= VENDOR)
-		return memcmp(a, b, size) == 0;
-	if (memcmp(a, b, VENDOR) != 0)
-		return 0;
-	return size <= VENDOR_END || memcmp(a + VENDOR_END, b + VENDOR_END, size - VENDOR_END) == 0;
+	return memcmp(p + 4, "eGON.BT0", 8) == 0;
 }
 
 static int
-write_loader(int fd, const unsigned char *file, size_t size)
+valid_spl(const unsigned char *p, size_t size)
 {
-	if (size <= VENDOR)
-		return write_at(fd, file, size, START);
-	if (write_at(fd, file, VENDOR, START) != 0)
-		return -1;
-	if (size <= VENDOR_END)
+	uint32_t length = le32(p + 16), sum = 0;
+
+	if (!egon_header(p) || length < SECTOR || length % SECTOR != 0 || length > size ||
+	    length > H700_SPL_MAX)
 		return 0;
-	return write_at(fd, file + VENDOR_END, size - VENDOR_END, START + VENDOR_END);
+	for (size_t k = 0; k < length; k += 4)
+		sum += k == 12 ? EGON_STAMP : le32(p + k);
+	return sum == le32(p + 12);
+}
+
+static int
+has_fit(const unsigned char *p, size_t size)
+{
+	size_t off = le32(p + 16);
+	uint32_t length;
+
+	if (off < H700_FIT_MIN)
+		off = H700_FIT_MIN;
+	if (size < off + 40 || memcmp(p + off, "\xd0\x0d\xfe\xed", 4) != 0)
+		return 0;
+	p += off + 4;
+	length = (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3];
+	return length >= 40 && length <= size - off;
+}
+
+struct region {
+	size_t offset, length;
+};
+
+static int
+same(const unsigned char *a, const unsigned char *b, const struct region *regions, size_t n)
+{
+	for (size_t i = 0; i < n; i++) {
+		size_t off = regions[i].offset;
+		if (memcmp(a + off, b + off, regions[i].length) != 0)
+			return 0;
+	}
+	return 1;
 }
 
 static void *
@@ -329,14 +368,16 @@ int
 main(int argc, char **argv)
 {
 	char target[256], line[256], disk[64], tail;
-	const char *why;
-	size_t len = sizeof(target) - 1, size, k;
+	const char *why, *loader, *readme;
+	size_t len = sizeof(target) - 1, size, padded;
+	struct region regions[2];
+	size_t n = 1;
 	unsigned char *file, *card, mbr[SECTOR], gpt[GPT_BLOCKS * SECTOR];
-	unsigned int unit, i;
+	unsigned int unit, i, start;
 	uint64_t count;
 	struct stat st;
 	FILE *p;
-	int fd;
+	int fd, h700;
 
 	openlog("pie-update-loader", LOG_PID, LOG_USER);
 	if (argc == 2 && strcmp(argv[1], "-q") == 0)
@@ -349,11 +390,21 @@ main(int argc, char **argv)
 	memset(target, 0, sizeof(target));
 	if (sysctlbyname("hw.target", target, &len, NULL, 0) != 0)
 		skip("cannot read hw.target: %s; nothing written", strerror(errno));
-	for (i = 0; i < sizeof(boards) / sizeof(boards[0]); i++)
-		if (strcmp(target, boards[i]) == 0)
-			break;
-	if (i == sizeof(boards) / sizeof(boards[0]))
-		skip("%s is not a board this loader is for; nothing written", target);
+	h700 = strcmp(target, "anbernic,rg40xx-h") == 0;
+	if (h700) {
+		loader = H700_LOADER;
+		readme = "/usr/share/doc/u-boot-h700/README";
+		start = H700_START;
+	} else {
+		for (i = 0; i < sizeof(boards) / sizeof(boards[0]); i++)
+			if (strcmp(target, boards[i]) == 0)
+				break;
+		if (i == sizeof(boards) / sizeof(boards[0]))
+			skip("%s is not a board this loader is for; nothing written", target);
+		loader = RK_LOADER;
+		readme = "/usr/share/doc/u-boot-rk3566/README";
+		start = RK_START;
+	}
 
 	persistent_root();
 	p = popen(PARTITION, "r");
@@ -365,21 +416,34 @@ main(int argc, char **argv)
 		skip("the root is on no disk slice; nothing written");
 	snprintf(disk, sizeof(disk), "/dev/rdisk%u", unit);
 
-	fd = open(LOADER, O_RDONLY);
+	fd = open(loader, O_RDONLY);
+	if (h700 && fd < 0 && errno == ENOENT)
+		skip("%s is not installed; nothing written", loader);
 	if (fd < 0 || fstat(fd, &st) != 0)
-		die("cannot open %s: %s", LOADER, strerror(errno));
+		die("cannot open %s: %s", loader, strerror(errno));
 	size = st.st_size;
-	if (size < 4 || size % SECTOR != 0 || size > END - START)
-		die("%s is %zu bytes, not whole sectors that end before sector 24576", LOADER, size);
-	file = alloc(size);
+	if (h700) {
+		if (size < SECTOR || size > H700_LIMIT)
+			die("%s is %zu bytes, outside the limits for sectors 512 to 7167", loader, size);
+	} else if (size < SECTOR || size % SECTOR != 0 || size > END - RK_START) {
+		die("%s is %zu bytes, not whole sectors that end before sector 24576", loader, size);
+	}
+	padded = (size + SECTOR - 1) / SECTOR * SECTOR;
+	file = alloc(padded);
 	if ((why = read_at(fd, file, size, 0)) != NULL)
-		die("cannot read %s: %s", LOADER, why);
+		die("cannot read %s: %s", loader, why);
 	close(fd);
-	if (memcmp(file, "RKNS", 4) != 0)
-		die("%s has no Rockchip boot header", LOADER);
-	for (k = VENDOR; k < size && k < VENDOR_END; k++)
-		if (file[k] != 0xff)
-			die("%s has data in sectors 7168 to 7679, where Rockchip vendor storage lives", LOADER);
+	if (h700) {
+		if (!valid_spl(file, size) || !has_fit(file, size))
+			die("%s has no valid H700 SPL and U-Boot image", loader);
+	} else {
+		if (memcmp(file, "RKNS", 4) != 0)
+			die("%s has no Rockchip boot header", loader);
+		for (size_t k = H700_OFFSET; k < size && k < VENDOR_END; k++)
+			if (file[k] != 0xff)
+				die("%s has data in sector %zu, reserved for %s", loader, (RK_START + k) / SECTOR,
+				    k < VENDOR ? "the H700 loader" : "Rockchip vendor storage");
+	}
 
 	fd = open(disk, O_RDWR | O_SHLOCK);
 	if (fd < 0)
@@ -408,12 +472,25 @@ main(int argc, char **argv)
 			skip("%s holds a GPT other than PIE's; nothing written", disk);
 	}
 
-	card = alloc(size);
-	if ((why = read_at(fd, card, size, START)) != NULL)
+	if (h700 && egon_header(gpt + (16 - 1) * SECTOR))
+		skip("%s holds a loader at sector 16; nothing written", disk);
+	card = alloc(padded);
+	if ((why = read_at(fd, card, padded, start)) != NULL)
 		die("cannot read %s: %s", disk, why);
-	if (memcmp(card, "RKNS", 4) != 0)
-		skip("%s holds no Rockchip loader at sector 64; nothing written", disk);
-	if (same(card, file, size)) {
+	regions[0] = (struct region){ 0, padded };
+	if (h700) {
+		if (!egon_header(card))
+			skip("%s holds no eGON.BT0 header at sector 512; nothing written", disk);
+		memcpy(file + size, card + size, padded - size);
+	} else {
+		if (memcmp(card, "RKNS", 4) != 0)
+			skip("%s holds no Rockchip loader at sector 64; nothing written", disk);
+		if (size > H700_OFFSET)
+			regions[0].length = H700_OFFSET;
+		if (size > VENDOR_END)
+			regions[n++] = (struct region){ VENDOR_END, size - VENDOR_END };
+	}
+	if (same(card, file, regions, n)) {
 		if (!quiet)
 			note(NOLOG, "the loader on %s is up to date", disk);
 		return 0;
@@ -421,19 +498,22 @@ main(int argc, char **argv)
 
 	for (i = 0; i < sizeof(held) / sizeof(held[0]); i++)
 		signal(held[i], SIG_IGN);
-	if (write_loader(fd, file, size) != 0)
-		die("writing %s failed: %s. The card may not boot: see %s", disk, strerror(errno), README);
+	for (i = 0; i < n; i++) {
+		size_t off = regions[i].offset;
+		if (write_at(fd, file + off, regions[i].length, start + off) != 0)
+			die("writing %s failed: %s. The card may not boot: see %s", disk, strerror(errno), readme);
+	}
 	while (ioctl(fd, DKIOCSYNCHRONIZECACHE) != 0)
 		if (errno != EINTR)
-			die("flushing %s failed: %s. The card may not boot: see %s", disk, strerror(errno), README);
+			die("flushing %s failed: %s. The card may not boot: see %s", disk, strerror(errno), readme);
 	sync();
 
-	if ((why = read_at(fd, card, size, START)) != NULL)
-		die("reading back %s failed: %s. The card may not boot: see %s", disk, why, README);
-	if (!same(card, file, size))
+	if ((why = read_at(fd, card, padded, start)) != NULL)
+		die("reading back %s failed: %s. The card may not boot: see %s", disk, why, readme);
+	if (!same(card, file, regions, n))
 		die("the loader read back from %s differs from %s. The card may not boot: see %s",
-		    disk, LOADER, README);
+		    disk, loader, readme);
 	close(fd);
-	note(LOG_NOTICE, "wrote %s to sector 64 of %s", LOADER, disk);
+	note(LOG_NOTICE, "wrote %s to sector %u of %s", loader, start / SECTOR, disk);
 	return 0;
 }

@@ -2,7 +2,7 @@ Source: u-boot
 Section: admin
 Priority: optional
 Maintainer: Maxwell <maxwell@blueberrypieos.com>
-Build-Depends: pietoolchain-host (>= 0.3.4), pietoolchain-sdk (>= 0.3.6), gcc-aarch64-linux-gnu,
+Build-Depends: pietoolchain-host (>= 0.3.5), pietoolchain-sdk (>= 0.3.6), gcc-aarch64-linux-gnu,
  binutils-aarch64-linux-gnu:native, bison, flex, libgnutls28-dev:native, libssl-dev:native, python3:native,
  python3-dev:native, python3-pyelftools, python3-setuptools, swig, tf-a-rk3568 (= 2.15.0+ds1-1),
  tf-a-h616 (= 2.15.0+ds2-1), rk3566-firmware (= 1.26+git20260626.3e288fe.1+ds1-1)
@@ -32,10 +32,13 @@ Description: U-Boot for the Anbernic RG353V and other RK3566 handhelds
 
 Package: u-boot-h700
 Architecture: darwin-arm64
+Breaks: u-boot-rk3566 (<< 2026.10+ds3-2)
 Built-Using: trusted-firmware-a (= 2.15.0+ds2-1)
 Description: U-Boot for the Anbernic RG40XX H
  U-Boot's anbernic_rg35xx_h700 build, with its SPL and Trusted Firmware-A's
- BL31, as one image for sector 16 of the first SD card:
+ BL31, as one image for sector 512 of the first SD card:
  /usr/lib/u-boot/anbernic_rg35xx_h700/u-boot-sunxi-with-spl.bin.
  .
- The package only installs the image. It does not write it to a card.
+ U-Boot looks for boot.scr.rg40xxh before boot.scr. On the RG40XX H,
+ the package runs pie-update-loader from u-boot-rk3566 when available.
+ It updates an existing loader at sector 512.

@@ -4222,6 +4222,11 @@ Files: debian/*
 Copyright: 2026 The Blueberry Pie OS Authors
 License: BSD-2-Clause
 
+Files: debian/h700.dtsi
+ debian/u-boot-h700.postinst
+Copyright: 2027 The Blueberry Pie OS Authors
+License: BSD-2-Clause
+
 Files: debian/patches/rgxx3-board-name.patch
 Copyright: 2023 Chris Morgan <macromorgan@hotmail.com>
  2026 The Blueberry Pie OS Authors
@@ -4338,6 +4343,7 @@ Copyright: 1999-2002 Vojtech Pavlik
  2023 Martin Botka <martin@somainline.org>
  2024 Ryan Walklin <ryan@testtoast.com>
  2024 Yao Zi <ziyao@disroot.org>
+ 2027 The Blueberry Pie OS Authors
 License: GPL-2.0-only
 
 Files: debian/build/obj/u-boot/u-boot.lds

@@ -1,3 +1,16 @@
+u-boot (2026.10+ds3-2) blueberry-pie-os; urgency=medium
+
+  * On the RG40XX H, try boot.scr.rg40xxh before boot.scr on every boot.
+    Let boot.scr run boot.scr.rg40xxh for older H700 loaders.
+  * On the RG40XX H, update the loader at sector 512 if its eGON.BT0
+    header remains. Leave cards with a loader at sector 16 alone.
+  * On RK3566 boards, always skip sectors 512 to 7167 in comparisons
+    and writes. Reserve them for the H700 loader.
+  * u-boot-h700 needs u-boot-rk3566 2026.10+ds3-2 or later if that is
+    installed. An older one overwrites the H700 loader on the RG353V.
+
+ -- Maxwell <maxwell@blueberrypieos.com>  Sat, 02 Jan 2027 00:20:00 +0000
+
 u-boot (2026.10+ds3-1) blueberry-pie-os; urgency=medium
 
   * U-Boot for the Anbernic RG40XX H, in u-boot-h700. It is built from the

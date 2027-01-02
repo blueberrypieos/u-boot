@@ -6,6 +6,10 @@ RK3566 handhelds, with BL31 and the DDR init firmware. The boot ROM reads it
 from sector 64 of the SD card. Its FIT starts at sector 16384, and it ends
 before sector 24576.
 
+On a shared card the RG353V runs boot.scr. The RG40XX H runs
+boot.scr.rg40xxh from h700-firmware. Older H700 loaders start boot.scr,
+which runs boot.scr.rg40xxh from the same directory on the RG40XX H.
+
 The GPT
 -------
 
@@ -24,22 +28,21 @@ Upgrades
 --------
 
 When the package is installed or upgraded, its postinst runs
-pie-update-loader. pie-update-loader writes u-boot-rockchip.bin to sector 64
-of the card the root is on. It finds the card from the root pool, as
-/usr/libexec/pie-boot-partition does.
+pie-update-loader. On RK3566 boards it writes u-boot-rockchip.bin to
+sector 64 of the card the root is on. It finds the card through
+/usr/libexec/pie-boot-partition.
+
+On the RG40XX H the same program updates only the H700 loader. See
+/usr/share/doc/u-boot-h700/README.
 
 At every boot, /etc/rc runs pie-update-loader -q too. When the card already
 holds the installed loader, it reads the card's copy, writes nothing and
 prints nothing.
 
-It writes nothing:
-
-- on other boards, such as a Raspberry Pi;
-- when the root is on no disk slice;
-- when the card already holds the same bytes;
-- when the card has no MBR, has an 0xEE entry in its MBR, holds a GPT other
-  than PIE's in sectors 1 to 33, has a partition that starts before sector
-  32768, or holds no Rockchip loader at sector 64.
+The updater skips other boards and roots on no disk slice. It requires
+an MBR with no 0xEE entry and no partition starting before sector 32768.
+It accepts PIE's GPT or no GPT. On an RK3566 board it also requires a
+Rockchip loader at sector 64.
 
 It never writes the GPT, and never writes past sector 24575.
 
@@ -48,13 +51,13 @@ softreboot, until it exits. It writes nothing and exits 1 while another
 command holds that lock, or while the pool records a protected trial. Run
 pie-boot cancel to end the trial, then run pie-update-loader again.
 
-Sectors 7168 to 7679 lie in the loader's padding, and hold 0xff in the file.
-Rockchip's vendor storage lives there: four parts of 64 KiB, which a vendor
-U-Boot that runs from the card may write. pie-update-loader neither compares
-nor writes those sectors, so vendor storage that a vendor U-Boot left there
-stays.
+On RK3566 boards the updater never compares or writes sectors 512 to
+7167. It reserves them for the H700 loader even on a card without one.
+It also leaves sectors 7168 to 7679 alone. They hold the four 64 KiB
+parts of Rockchip's vendor storage. Both ranges must hold 0xff in
+u-boot-rockchip.bin.
 
-It writes the image in one pass, flushes the card, reads the image back and
+It writes the remaining sectors, flushes the card, reads the image back and
 compares it. From the write on, it ignores the hangup, interrupt, broken
 pipe, quit, terminate and stop signals. A Ctrl-C cannot cut a write short, and
 a closed output cannot change its exit status. If the write, the flush or the
@@ -79,11 +82,12 @@ An interrupted write
 If the write is interrupted, by a power cut or a reset, the loader on the card
 is broken. The card no longer boots, and the boot ROM falls back to the eMMC.
 
-The loader in the card's first 16 MiB must then be rewritten from another
-computer. Sectors 0 to 33 hold the partition tables and must be kept. Write
-the loader from sector 64:
+Use another computer to restore the two parts of this package's loader.
+Keep the partition tables, the H700 loader and vendor storage. Write
+sectors 64 to 511, then resume at sector 7680.
 
-    dd if=u-boot-rockchip.bin of=/dev/sdX bs=512 seek=64 conv=fsync
+    dd if=u-boot-rockchip.bin of=/dev/sdX bs=512 seek=64 count=448 conv=notrunc,fsync
+    dd if=u-boot-rockchip.bin of=/dev/sdX bs=512 skip=7616 seek=7680 conv=notrunc,fsync
 
 /dev/sdX is the whole card. u-boot-rockchip.bin is in this package's .deb,
 in usr/lib/u-boot/anbernic-rgxx3-rk3566.

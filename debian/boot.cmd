@@ -3,12 +3,16 @@
 #
 # usage: mkimage -A arm64 -T script -C none -d boot.cmd boot.scr
 #
-# U-Boot runs boot.scr from the boot partition. On the RG353V it consumes
-# the one-shot marker pie-trial/armed under the watchdog. It checks the
-# hash of pie-trial/manifest.bin in the marker and the file hashes in the
-# manifest before booting the trial. Otherwise it tries pie-recovery/
-# with its own manifest and file hashes. If recovery fails to load or
-# fails verification, the board resets on the same card.
+# U-Boot runs boot.scr from the boot partition. On the RG40XX H it runs
+# boot.scr.rg40xxh from the same directory. If that script fails to load
+# or returns, the board powers off after 5 seconds.
+#
+# On the RG353V it consumes the one-shot marker pie-trial/armed under
+# the watchdog. It checks the hash of pie-trial/manifest.bin in the marker
+# and the file hashes in the manifest before booting the trial.
+# Otherwise it tries pie-recovery/ with its own manifest and file hashes.
+# If recovery fails to load or fails verification, the board resets on
+# the same card.
 #
 # A plain boot loads pieboot.bin with the device tree ${fdtfile} and
 # xnu.bundle from the same directory. It applies the RG353V's panel data
@@ -17,6 +21,19 @@
 # A failed apply restores the copy. The first line of cmdline.txt is the
 # command line. U-Boot reads a backslash in it as an escape. cmdline.txt
 # must be shorter than 1024 bytes for a plain boot.
+if test "${soc}" = "sunxi"; then
+	if load ${devtype} ${devnum}:${distro_bootpart} ${pxefile_addr_r} ${prefix}boot.scr.rg40xxh && test "${filesize}" != "0"; then
+		source ${pxefile_addr_r}
+	fi
+	echo Could not start ${prefix}boot.scr.rg40xxh, powering off
+	sleep 5
+	poweroff
+	while true; do
+		echo The board did not power off. Hold the power key for 16 seconds
+		sleep 60
+	done
+	exit
+fi
 setenv bootargs
 setenv fdt_high 0xffffffffffffffff
 setenv initrd_high 0xffffffffffffffff

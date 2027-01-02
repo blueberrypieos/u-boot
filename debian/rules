@@ -33,8 +33,12 @@ $(UB)/u-boot-rockchip.bin: $(UB)/.config $(UB)/drivers/video/u_boot_logo.bmp
 	test -f $(TPL)
 	$(UBMAKE)
 
-$(H700_UB)/.config:
+$(H700_UB)/.config: debian/h700.dtsi
 	$(H700MAKE) $(H700)_defconfig
+	$(SRCROOT)/scripts/config --file $@ -e USE_PREBOOT \
+		--set-str PREBOOT 'setenv boot_scripts boot.scr.rg40xxh boot.scr' \
+		--set-str DEVICE_TREE_INCLUDES '$(SRCROOT)/debian/h700.dtsi'
+	$(H700MAKE) olddefconfig
 
 $(H700_UB)/u-boot-sunxi-with-spl.bin: $(H700_UB)/.config
 	test -f $(H700_BL31)

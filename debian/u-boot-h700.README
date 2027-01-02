@@ -2,26 +2,52 @@ u-boot-h700
 ===========
 
 /usr/lib/u-boot/anbernic_rg35xx_h700/u-boot-sunxi-with-spl.bin is U-Boot for
-the Anbernic RG40XX H, built from the unmodified anbernic_rg35xx_h700
-configuration, with its SPL and BL31. The SPL sets up the board's LPDDR4
-memory. The boot ROM reads the SPL from byte 8192, sector 16, of the first SD
-card. U-Boot then runs boot.scr from the card's boot partition.
+the Anbernic RG40XX H. It includes the SPL and BL31. The SPL sets up LPDDR4.
 
-The package only installs the file. It never writes to a card.
+The boot ROM looks for the SPL at sector 16 of the first SD card, then at
+sector 512. PIE uses sector 512. Sector 16 holds GPT entries on a shared
+card. The H700 loader fits in the padding of the RK3566 loader, before
+Rockchip vendor storage at sector 7168.
 
-Writing it to a card
---------------------
+U-Boot starts with its built-in environment on every boot. It ignores
+uboot.env on the card. Its preboot command sets boot_scripts so the
+search tries boot.scr.rg40xxh first and then boot.scr. The h700-firmware
+package supplies boot.scr.rg40xxh. Older loaders look for boot.scr.
+On the RG40XX H the shared boot.scr from u-boot-rk3566 runs
+boot.scr.rg40xxh from the same directory.
 
-    dd if=u-boot-sunxi-with-spl.bin of=/dev/sdX bs=512 seek=16 conv=notrunc,fsync
+Upgrades
+--------
 
-/dev/sdX is the whole card. The file must fit before the first partition.
+On the RG40XX H the postinst runs pie-update-loader if available.
+The u-boot-rk3566 package supplies it. Without u-boot-rk3566 nothing
+updates the loader on the card. Installing u-boot-h700 alone puts the
+file under /usr/lib.
 
-Sectors 0 to 15 stay as they are, so the card keeps an MBR. A usual GPT does
-not fit: its entries take sectors 2 to 33, and the loader starts at sector 16.
-A GPT works only with at most 56 entries in sectors 2 to 15.
+The updater checks the disk the root is on. It requires an MBR with no
+0xEE entry and no partition starting before sector 32768. It accepts
+PIE's GPT or no GPT. A loader at sector 16 stays as it is and prevents
+any update. The updater never moves a loader.
 
-An interrupted write
---------------------
+The updater requires the eGON.BT0 header at sector 512. It replaces
+the SPL even if its length or checksum is wrong. The new SPL must pass
+the header, length and checksum checks. The new file must also contain
+the U-Boot FIT and end before sector 7168.
 
-The card does not boot after a broken write. Write the file again from another
-computer.
+The updater skips an identical image. It keeps the bytes past the
+image in its last sector, flushes the card and checks the write by
+reading it back. A failed write, flush or check fails the upgrade.
+
+On ZFS the updater takes the root controller's lock. It refuses a
+protected trial. It skips staged installs and roots other than bootfs.
+On a sealed root, /etc/rc runs pie-update-loader -q at the next boot.
+
+Recovery
+--------
+
+After an interrupted write the card may no longer boot. On another
+computer, check the card layout first. For a PIE card with the loader
+at sector 512, use the file from this package and the whole card as
+/dev/sdX. The file must fit in sectors 512 to 7167.
+
+    dd if=u-boot-sunxi-with-spl.bin of=/dev/sdX bs=512 seek=512 conv=notrunc,fsync

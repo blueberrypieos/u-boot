@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2027 The Blueberry Pie OS Authors
+set -e
+if [ "$1" = configure ] && [ -z "${DPKG_ROOT:-}" ] && [ "$(uname -s)" = Darwin ] &&
+    [ -x /usr/sbin/pie-update-loader ] && [ "$(sysctl -n hw.target 2>/dev/null)" = anbernic,rg40xx-h ]; then
+	/usr/sbin/pie-update-loader
+fi
